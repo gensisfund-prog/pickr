@@ -329,7 +329,17 @@ body.inventering #app { overflow: hidden; height: 100dvh; }
   border: 2px solid #1f6b45;
 }
 .meny-bak { position: fixed; inset: 0; z-index: 34; background: rgb(0 0 0 / 35%); }
-.meny-sheet { pointer-events: auto; }
+.meny-sheet {
+  pointer-events: auto;
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+}
+.docka button, .botten button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.docka { z-index: 32; }
+.senaste-scan, .skann-hint { z-index: 5; }
 
 .skarm {
   max-width: 480px;
