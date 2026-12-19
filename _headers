@@ -1,0 +1,11 @@
+/vendor/tessdata/*
+  Content-Type: application/octet-stream
+
+/vendor/zxing/*
+  Content-Type: application/wasm
+
+/
+  Cache-Control: no-cache
+
+/app.js
+  Cache-Control: no-cache
