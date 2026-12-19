@@ -877,3 +877,379 @@ input::placeholder, textarea::placeholder {
   border-color: transparent;
   caret-color: transparent;
 }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --land-rail: min(228px, 30vw);
+    --land-rail-w: calc(var(--land-rail) + env(safe-area-inset-right, 0px));
+    --land-cam-right: calc(var(--land-rail-w) + 12px);
+    --land-cam-left: max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  html, body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  body.inventering #kamera,
+  body.inventering #kamera video {
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    min-width: 100vw !important;
+    min-height: 100dvh !important;
+  }
+
+  body.inventering .skann-skarm {
+    left: 0;
+    right: 0;
+    width: 100vw;
+    max-width: none;
+    margin: 0;
+  }
+
+  body.inventering .docka {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: var(--land-rail-w);
+    height: 100dvh;
+    max-height: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 4px;
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) calc(92px + env(safe-area-inset-bottom, 0px)) 6px;
+    border-top: 0;
+    border-left: 1px solid #1f6b45;
+    background: rgb(7 20 14 / 86%);
+    overflow: hidden;
+    z-index: 32;
+  }
+
+  body.inventering .docka .skann-dock,
+  body.inventering .docka .list-huvud {
+    display: contents;
+  }
+
+  body.inventering .skann-fack {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 20px;
+    padding: 0 2px;
+  }
+  body.inventering .skann-fack strong,
+  body.inventering #fack-id {
+    font-size: 15px;
+    line-height: 1.1;
+  }
+  body.inventering .skann-fack span {
+    font-size: 13px;
+  }
+
+  body.inventering .docka .raknare-topp {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body.inventering .docka .synk-prick {
+    display: none;
+  }
+
+  body.inventering .docka .operator-pill {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-radius: 8px;
+    border-width: 1px;
+  }
+  body.inventering .docka .list-huvud .ikonknapp,
+  body.inventering .docka [data-akt="oppna-meny"] {
+    grid-column: 3;
+    grid-row: 1;
+    min-height: 28px;
+    min-width: 28px;
+    width: 32px;
+    padding: 0 6px;
+    font-size: 12px;
+    border-radius: 8px;
+    border-width: 1px;
+  }
+
+  body.inventering .skann-dock .skann-ikoner,
+  body.inventering .skann-ikoner {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: 0;
+  }
+
+  body.inventering .skann-dock .banan-knapp,
+  body.inventering .skann-dock .ikonknapp,
+  body.inventering .skann-ikoner .banan-knapp,
+  body.inventering .skann-ikoner .ikonknapp {
+    min-height: 36px;
+    min-width: 0;
+    width: 100%;
+    padding: 4px 6px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  body.inventering .botten {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: var(--land-rail-w);
+    height: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px max(6px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) 6px;
+    border-top: 0;
+    border-left: 1px solid #1f6b45;
+    background: rgb(7 20 14 / 86%);
+    z-index: 33;
+  }
+
+  body.inventering .botten .navknapp {
+    min-height: 38px;
+    padding: 4px 6px;
+    font-size: 13px;
+    border-radius: 8px;
+    border-width: 1px;
+    line-height: 1.15;
+  }
+  body.inventering .botten .nav-skanna {
+    font-size: 13px;
+  }
+  body.inventering .botten .nav-badge {
+    min-width: 16px;
+    margin-left: 2px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  body.inventering:has(.skann-skarm.har-inv) .docka {
+    padding-top: max(6px, env(safe-area-inset-top, 0px));
+    padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px));
+  }
+  body.inventering:has(.skann-skarm.har-inv) .botten {
+    grid-template-columns: 1fr;
+  }
+  body.inventering:has(.skann-skarm.har-inv) .botten .navknapp:not(.avsluta) {
+    display: none;
+  }
+  body.inventering:has(.skann-skarm.har-inv) .botten .navknapp.avsluta {
+    width: 100%;
+    min-height: 38px;
+  }
+
+  .skann-skarm .inv-slim {
+    position: fixed;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: var(--land-cam-left);
+    right: auto;
+    width: auto;
+    max-width: calc(100vw - var(--land-rail-w) - 24px);
+    z-index: 34;
+    padding: 4px 8px;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 1.2;
+    border-radius: 6px;
+  }
+  .skann-skarm .inv-slim span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .skann-skarm .klar-banner,
+  .skann-hint,
+  .senaste-scan,
+  .banan-hint,
+  .manuell-sheet {
+    left: var(--land-cam-left);
+    right: var(--land-cam-right);
+    transform: none;
+  }
+
+  .skann-skarm .klar-banner {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    min-height: 36px;
+    padding: 2px 6px;
+  }
+  .skann-skarm .klar-banner .klar-yta {
+    min-height: 32px;
+  }
+  .skann-skarm .klar-rubrik {
+    font-size: 13px;
+  }
+
+  .siktruta {
+    left: 0;
+    right: var(--land-rail-w);
+    top: 46%;
+    width: min(280px, calc(100vw - var(--land-rail-w) - 48px));
+    height: 84px;
+    margin-inline: auto;
+    transform: translateY(-50%);
+  }
+
+  .skann-hint,
+  .skann-skarm.har-senaste .skann-hint,
+  .skann-skarm.har-inv .skann-hint,
+  .skann-skarm.har-inv.har-senaste .skann-hint {
+    left: var(--land-cam-left);
+    right: var(--land-cam-right);
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: auto;
+    max-width: none;
+    padding: 4px 10px;
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .skann-skarm.har-senaste .skann-hint,
+  .skann-skarm.har-inv.har-senaste .skann-hint {
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .senaste-scan,
+  .skann-skarm.har-inv .senaste-scan {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    min-height: 32px;
+    padding: 2px 4px 2px 10px;
+    font-size: 12px;
+  }
+  .senaste-angra {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .banan-hint,
+  .skann-skarm.har-inv .banan-hint {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: var(--land-cam-left);
+    right: var(--land-cam-right);
+    transform: none;
+    width: auto;
+    max-width: none;
+    text-align: center;
+  }
+  .skann-skarm.har-inv .banan-hint,
+  .skann-skarm.har-inv .klar-banner {
+    top: calc(36px + env(safe-area-inset-top, 0px));
+  }
+
+  .manuell-sheet {
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    z-index: 36;
+  }
+
+  body:not(.inventering) .botten {
+    height: 46px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    gap: 4px;
+  }
+  body:not(.inventering) .botten .navknapp {
+    min-height: 36px;
+    padding: 4px 6px;
+    font-size: 13px;
+    border-radius: 8px;
+    border-width: 1px;
+  }
+  body:not(.inventering) .botten .nav-skanna {
+    font-size: 14px;
+  }
+
+  body:not(.inventering) .docka {
+    bottom: calc(46px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px;
+  }
+  body:not(.inventering) .docka .list-huvud {
+    gap: 6px;
+  }
+  body:not(.inventering) .raknare-topp {
+    font-size: 13px;
+  }
+  body:not(.inventering) .operator-pill,
+  body:not(.inventering) .install-knapp,
+  body:not(.inventering) .docka .ikonknapp {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  body:not(.inventering) .skarm {
+    max-width: none;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) max(12px, env(safe-area-inset-right, 0px)) calc(96px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    gap: 8px;
+  }
+  body:not(.inventering) h1 {
+    font-size: 24px;
+  }
+  body:not(.inventering) .filterknapp {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 4px 6px;
+  }
+  body:not(.inventering) .filterknapp .antal {
+    font-size: 16px;
+  }
+  body:not(.inventering) .taut-vy .tangent {
+    min-height: 34px;
+    font-size: 20px;
+  }
+  body:not(.inventering) .taut-vy .knappsats {
+    gap: 4px;
+  }
+  body:not(.inventering) .taut-vy .slottrad {
+    min-height: 36px;
+  }
+  body:not(.inventering) .taut-vy .slot {
+    height: 36px;
+    font-size: 22px;
+  }
+  body:not(.inventering) .taut-vy .prim {
+    min-height: 40px;
+    font-size: 18px;
+  }
+
+  .meny-sheet {
+    left: var(--land-cam-left);
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 70px);
+  }
+  body.inventering .meny-sheet {
+    right: calc(var(--land-rail-w) + 8px);
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 16px);
+  }
+}
