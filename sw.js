@@ -1,4 +1,4 @@
-const SKAL = 'fack-skal-v14';
+const SKAL = 'fack-skal-v15';
 const FILER = [
   './',
   './index.html',
