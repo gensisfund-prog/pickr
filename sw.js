@@ -1,9 +1,10 @@
-const SKAL = 'fack-skal-v15';
+const SKAL = 'fack-skal-v16';
 const FILER = [
   './',
   './index.html',
   './app.css',
   './app.js',
+  './auth.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
