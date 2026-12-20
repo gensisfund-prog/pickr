@@ -13,6 +13,8 @@ Publicera inte det här förrän ägaren säger till. Live är fortfarande `fack
 
 Bara `plockaOrder`, `angraPlock` och adminfunktionerna kräver inloggning. Läsning, skanning, inventering och att spara plocklista fungerar utan kod, som idag.
 
+Vid plock och ångra skriver servern kontots namn. Personliga konton har låst namn. Gemensamma konton kan byta namn. Admin väljer typ när kontot skapas.
+
 ## Ordning om DEFCON 3 ska testas live
 
 1. Spara nuvarande Apps Script, se grenen `cursor/preserve-fack-skal-v15-b2a8`.

@@ -181,7 +181,7 @@
     var rader = (adminLista || []).map(function (a) {
       var aktiv = a.status !== 'inaktiv';
       return '<article class="auth-anvandare">'
-        + '<div><strong>' + saker(a.namn) + '</strong><p class="led">' + saker(a.roll === 'admin' ? 'Admin' : 'Användare') + ' · ' + (aktiv ? 'Aktiv' : 'Avstängd') + '</p></div>'
+        + '<div><strong>' + saker(a.namn) + '</strong><p class="led">' + saker(a.roll === 'admin' ? 'Admin' : 'Användare') + ' · ' + saker(a.typ === 'gemensam' ? 'Gemensamt' : 'Personligt') + ' · ' + (aktiv ? 'Aktiv' : 'Avstängd') + '</p></div>'
         + '<button type="button" class="pappers" data-auth="status" data-id="' + saker(a.id) + '" data-status="' + (aktiv ? 'inaktiv' : 'aktiv') + '">' + (aktiv ? 'Stäng av' : 'Aktivera') + '</button>'
         + '</article>';
     }).join('');
@@ -193,6 +193,8 @@
       + (fel ? '<p class="fel">' + saker(fel) + '</p>' : '')
       + '<label class="falt">Namn<input id="auth-nytt-namn" maxlength="40" autocomplete="off"></label>'
       + '<label class="auth-admin-val"><input id="auth-ny-admin" type="checkbox"> Admin</label>'
+      + '<label class="auth-admin-val"><input id="auth-ny-gemensam" type="checkbox"> Gemensamt konto</label>'
+      + '<p class="led">Personligt konto: namnet är låst. Gemensamt konto: den som använder det kan byta namn.</p>'
       + '<button type="button" class="prim" data-auth="skapa">Skapa användare</button>'
       + '<div class="auth-lista">' + (rader || '<p class="led">Inga användare.</p>') + '</div>'
       + '</section>';
@@ -263,13 +265,19 @@
   function skapaAnvandare() {
     var namnEl = document.getElementById('auth-nytt-namn');
     var adminEl = document.getElementById('auth-ny-admin');
+    var gemensamEl = document.getElementById('auth-ny-gemensam');
     var namn = namnEl ? String(namnEl.value || '').trim() : '';
     if (!namn) {
       fel = 'Skriv ett namn.';
       rita();
       return;
     }
-    api({ action: 'skapaAnvandare', namn: namn, roll: adminEl && adminEl.checked ? 'admin' : 'user' }).then(function (svar) {
+    api({
+      action: 'skapaAnvandare',
+      namn: namn,
+      roll: adminEl && adminEl.checked ? 'admin' : 'user',
+      typ: gemensamEl && gemensamEl.checked ? 'gemensam' : 'personlig'
+    }).then(function (svar) {
       if (!svar || !svar.ok) {
         fel = (svar && svar.message) || 'Kunde inte skapa användaren.';
         visadKod = '';
@@ -314,6 +322,10 @@
     if (!session) return;
     ev.preventDefault();
     ev.stopPropagation();
+    if (!session.anvandare || session.anvandare.typ !== 'gemensam') {
+      alert('Namnet på ett personligt konto kan bara admin ändra.');
+      return;
+    }
     var falt = document.getElementById('operator-namn');
     var namn = falt ? String(falt.value || '').trim() : '';
     if (!namn) return;

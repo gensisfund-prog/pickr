@@ -13,7 +13,7 @@ const KOLUMNER_PLOCK_FORE = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', '
 const KOLUMNER_PLOCK_GAMLA = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'tid'];
 const KOLUMNER_LOGG = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack'];
 const KOLUMNER_MAPP = ['serienr', 'id', 'ordernr', 'pos', 'tid'];
-const KOLUMNER_ANVANDARE = ['id', 'namn', 'roll', 'status', 'salt', 'kod_hash', 'kod_lookup', 'skapad', 'uppdaterad'];
+const KOLUMNER_ANVANDARE = ['id', 'namn', 'roll', 'typ', 'status', 'salt', 'kod_hash', 'kod_lookup', 'skapad', 'uppdaterad'];
 const KOLUMNER_SESSION = ['token_hash', 'user_id', 'skapad', 'expires'];
 const SESSION_MS = 10 * 60 * 60 * 1000;
 var AUTH_ANVANDARE = null;
@@ -1495,7 +1495,8 @@ function goraPlocka(data) {
   var fore = lager.map(function (r) { return { status: r.status, uttagen_tid: r.uttagen_tid }; });
   data.nu = data.nu || nuTid();
   data.iso = data.iso || new Date().toISOString();
-  if (!AUTH_ANVANDARE) return authFel();
+  if (!AUTH_ANVANDARE || !AUTH_ANVANDARE.namn) return authFel();
+  data.operator = AUTH_ANVANDARE.namn;
   var resultat = plockaOrder(lager, plock, data);
   if (!resultat.ok) return resultat;
   skrivAndradeFack(fackBlad, fore, lager);
@@ -1512,7 +1513,8 @@ function goraAngra(data) {
   var plock = lasRader(plockBlad, KOLUMNER_PLOCK);
   var fore = lager.map(function (r) { return { status: r.status, uttagen_tid: r.uttagen_tid }; });
   data.nu = data.nu || nuTid();
-  if (!AUTH_ANVANDARE) return authFel();
+  if (!AUTH_ANVANDARE || !AUTH_ANVANDARE.namn) return authFel();
+  data.operator = AUTH_ANVANDARE.namn;
   var resultat = angraPlock(lager, plock, data);
   if (!resultat.ok) return resultat;
   skrivAndradeFack(fackBlad, fore, lager);
@@ -1581,11 +1583,16 @@ function kravAdmin() {
   return null;
 }
 
+function kontotyp(v) {
+  return lasText(v) === 'gemensam' ? 'gemensam' : 'personlig';
+}
+
 function publikAnvandare(rad) {
   return {
     id: lasText(rad.id),
     namn: lasText(rad.namn),
     roll: lasText(rad.roll) === 'admin' ? 'admin' : 'user',
+    typ: kontotyp(rad.typ),
     status: lasText(rad.status) === 'inaktiv' ? 'inaktiv' : 'aktiv',
     skapad: lasText(rad.skapad)
   };
@@ -1723,11 +1730,11 @@ function skrivAnvandarRad(rad) {
   var blad = hamtaAnvandarBlad(hamtaKalkyl());
   var row = rad.radnummer || (blad.getLastRow() + 1);
   blad.getRange(row, 1, 1, KOLUMNER_ANVANDARE.length).setNumberFormat('@').setValues([[
-    rad.id, rad.namn, rad.roll, rad.status, rad.salt, rad.kod_hash, rad.kod_lookup, rad.skapad, rad.uppdaterad
+    rad.id, rad.namn, rad.roll, kontotyp(rad.typ), rad.status, rad.salt, rad.kod_hash, rad.kod_lookup, rad.skapad, rad.uppdaterad
   ]]);
 }
 
-function skapaAnvandareInternt(namn, roll) {
+function skapaAnvandareInternt(namn, roll, typ) {
   namn = lasText(namn);
   if (!namn) throw new Error('Namn saknas.');
   if (namn.length > 40) throw new Error('Namnet är för långt.');
@@ -1738,6 +1745,7 @@ function skapaAnvandareInternt(namn, roll) {
     id: slumpId(),
     namn: namn,
     roll: roll === 'admin' ? 'admin' : 'user',
+    typ: kontotyp(typ),
     status: 'aktiv',
     salt: salt,
     kod_hash: hashKod(kod, salt),
@@ -1853,6 +1861,9 @@ function goraBytNamn(data) {
   if (namn.length > 40) return { ok: false, code: 'validering', message: 'Namnet är för långt.' };
   var rad = hittaAnvandareViaId(AUTH_ANVANDARE.id);
   if (!rad) return authFel();
+  if (kontotyp(rad.typ) !== 'gemensam') {
+    return { ok: false, code: 'namn', message: 'Namnet på ett personligt konto kan bara admin ändra.' };
+  }
   rad.namn = namn;
   rad.uppdaterad = nuTid();
   skrivAnvandarRad(rad);
@@ -1866,7 +1877,7 @@ function goraListaAnvandare() {
 
 function goraSkapaAnvandare(data) {
   try {
-    var skapad = skapaAnvandareInternt(data && data.namn, data && data.roll);
+    var skapad = skapaAnvandareInternt(data && data.namn, data && data.roll, data && data.typ);
     return { ok: true, anvandare: publikAnvandare(skapad.rad), kod: skapad.kod };
   } catch (err) {
     return { ok: false, code: 'validering', message: err && err.message ? err.message : 'Kunde inte skapa användaren.' };
@@ -1904,7 +1915,7 @@ function skapaForstaAdmin() {
   if (raknaAktivaAdmin() > 0) {
     throw new Error('Det finns redan en admin. Använd Ny kod till första admin om koden är borta.');
   }
-  var skapad = skapaAnvandareInternt('Big Boss', 'admin');
+  var skapad = skapaAnvandareInternt('Big Boss', 'admin', 'personlig');
   visaKodForAgare('Första admin är skapad.', skapad.kod);
   return { ok: true };
 }

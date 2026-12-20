@@ -57,7 +57,7 @@ function login(ctx, kod) {
   }
 
   {
-    const { ctx, adminKod } = setup();
+    const { ctx, adminKod, store } = setup();
     const admin = login(ctx, adminKod);
     const skapad = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Kim', roll: 'user' });
     assert(skapad.ok && /^\d{6}$/.test(skapad.kod), 'admin kan skapa användare');
@@ -67,8 +67,9 @@ function login(ctx, kod) {
     assert(!lista.ok && lista.code === 'admin', 'vanlig användare kan inte lista användare');
     const skapa = post(ctx, { action: 'skapaAnvandare', token: user.token, namn: 'X' });
     assert(!skapa.ok && skapa.code === 'admin', 'vanlig användare kan inte skapa konton');
-    const namn = post(ctx, { action: 'bytNamn', token: user.token, namn: 'Kimmo' });
-    assert(namn.ok && namn.anvandare.namn === 'Kimmo', 'användare kan byta eget namn');
+    assert(skapad.anvandare.typ === 'personlig', 'nytt konto är personligt som standard');
+    const namnLas = post(ctx, { action: 'bytNamn', token: user.token, namn: 'Kimmo' });
+    assert(!namnLas.ok && namnLas.code === 'namn', 'personligt konto kan inte byta namn');
 
     post(ctx, { action: 'sparaPlocklista', rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
     post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
@@ -76,11 +77,22 @@ function login(ctx, kod) {
       action: 'plockaOrder',
       token: user.token,
       ordernr: '50162205',
-      operator: 'Kimmo',
+      operator: 'Big Boss',
     });
     assert(plock.ok, 'inloggad användare kan plocka');
-    const angra = post(ctx, { action: 'angraPlock', token: user.token, ordernr: '50162205', operator: 'Kimmo' });
+    const loggBlad = store.sheets.Plocklogg;
+    const sista = loggBlad && loggBlad.rows[loggBlad.rows.length - 1];
+    assert(sista && sista[4] === 'Kim', 'loggen använder kontots namn, inte klientens operator');
+    const angra = post(ctx, { action: 'angraPlock', token: user.token, ordernr: '50162205', operator: 'Big Boss' });
     assert(angra.ok, 'inloggad användare kan ångra plock');
+    const angraLogg = store.sheets.Plocklogg.rows[store.sheets.Plocklogg.rows.length - 1];
+    assert(angraLogg && angraLogg[4] === 'Kim', 'ångrad logg använder kontots namn');
+
+    const gemensam = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Lag 1', typ: 'gemensam' });
+    assert(gemensam.ok && gemensam.anvandare.typ === 'gemensam', 'admin kan skapa gemensamt konto');
+    const lag = login(ctx, gemensam.kod);
+    const namnOk = post(ctx, { action: 'bytNamn', token: lag.token, namn: 'Kimmo' });
+    assert(namnOk.ok && namnOk.anvandare.namn === 'Kimmo', 'gemensamt konto kan byta namn');
 
     const annan = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Alex', roll: 'user' });
     const alex = login(ctx, annan.kod);

@@ -122,14 +122,42 @@ async function skrivKod(page, kod) {
     const namnKnapp = await page.locator('[data-akt="byt-operator"]').first().textContent();
     assert(String(namnKnapp).includes('Kim'), 'delad telefon byter till den nya personens namn');
 
+    page.once('dialog', (d) => d.accept());
     await page.click('[data-akt="byt-operator"]');
     await page.waitForSelector('#operator-namn');
     await page.fill('#operator-namn', 'Kimmo');
     await page.click('[data-akt="spara-operator"]');
-    await page.waitForFunction(() => document.getElementById('auth-overlay') && document.getElementById('auth-overlay').hidden);
     await page.waitForTimeout(300);
+    const efterPersonligt = await page.locator('[data-akt="byt-operator"]').first().textContent();
+    assert(String(efterPersonligt).includes('Kim') && !String(efterPersonligt).includes('Kimmo'), 'personligt konto kan inte byta namn');
+
+    await page.click('[data-akt="hem"]');
+    await page.click('[data-akt="oppna-meny"]');
+    await page.click('[data-auth="byt-person"]');
+    await skrivKod(page, mock.adminKod);
+    await page.waitForFunction(() => document.getElementById('auth-overlay').hidden);
+    await page.click('[data-akt="oppna-meny"]');
+    await page.click('[data-auth="admin"]');
+    await page.waitForSelector('#auth-nytt-namn');
+    await page.fill('#auth-nytt-namn', 'Lag 1');
+    await page.check('#auth-ny-gemensam');
+    await page.click('[data-auth="skapa"]');
+    await page.waitForSelector('.auth-visad-kod strong');
+    const sharedKod = await page.locator('.auth-visad-kod strong').textContent();
+    await page.click('[data-auth="stang-admin"]');
+    if (await page.locator('[data-auth="byt-person"]').count() === 0) {
+      await page.click('[data-akt="oppna-meny"]');
+    }
+    await page.click('[data-auth="byt-person"]');
+    await skrivKod(page, sharedKod);
+    await page.waitForFunction(() => document.getElementById('auth-overlay').hidden);
+    await page.click('[data-akt="byt-operator"]');
+    await page.waitForSelector('#operator-namn');
+    await page.fill('#operator-namn', 'Kimmo');
+    await page.click('[data-akt="spara-operator"]');
+    await page.waitForTimeout(400);
     const efterNamn = await page.locator('[data-akt="byt-operator"]').first().textContent();
-    assert(String(efterNamn).includes('Kimmo'), 'eget namn kan ändras');
+    assert(String(efterNamn).includes('Kimmo'), 'gemensamt konto kan byta namn');
 
     const testPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await testPage.addInitScript(() => {
