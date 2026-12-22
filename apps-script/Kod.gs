@@ -1421,8 +1421,10 @@ function goraSparaPlock(data) {
 }
 
 function goraSokHistorik(data) {
-  var q = lasText(data && (data.q || data.ordernr || '')).replace(/\s/g, '');
+  var q = lasText(data && (data.q || data.ordernr || '')).replace(/\s+/g, ' ').trim();
   if (!q) return { ok: false, code: 'validering', message: 'Skriv ordernummer eller namn.' };
+  var qOrder = q.replace(/\s/g, '');
+  var qNamn = q.toLowerCase();
   var limit = Number(data && data.limit);
   if (!limit || limit < 1) limit = 50;
   if (limit > 200) limit = 200;
@@ -1432,7 +1434,9 @@ function goraSokHistorik(data) {
     var rad = rader[i];
     var order = lasText(rad.ordernr);
     var operator = lasText(rad.operator);
-    if (order.indexOf(q) === -1 && operator.toLowerCase().indexOf(q.toLowerCase()) === -1) continue;
+    var orderTraff = qOrder && order.replace(/\s/g, '').indexOf(qOrder) !== -1;
+    var namnTraff = operator.toLowerCase().indexOf(qNamn) !== -1;
+    if (!orderTraff && !namnTraff) continue;
     traffar.push({
       tid: lasText(rad.tid),
       plocklistenr: lasText(rad.plocklistenr),

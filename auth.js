@@ -428,7 +428,10 @@
       meny.insertBefore(admin, meny.lastElementChild);
     }
     var pill = document.querySelector('.operator-pill');
-    if (pill && session && session.anvandare && session.anvandare.namn) pill.textContent = session.anvandare.namn;
+    if (pill && session && session.anvandare && session.anvandare.namn && pill.textContent !== session.anvandare.namn) {
+      pill.textContent = session.anvandare.namn;
+    }
+    synkaLampaKnapp();
   }
 
   function start() {
@@ -473,8 +476,14 @@
       kravLoginForPlock(ev);
       kravAdminForLista(ev);
       bytNamnFranAppen(ev);
-      if (ev.target.closest('[data-akt="ficklampa"]') && torchAuto) torchAuto.pausaManuell();
+      hanteraLampaKlick(ev);
     }, true);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && ev.target && ev.target.id === 'historik-q') {
+        ev.preventDefault();
+        sokHistorikFranVy();
+      }
+    });
     var obs = new MutationObserver(function () {
       fyllMeny();
       fyllSok();
@@ -510,7 +519,7 @@
     if (!lasSession()) {
       box.innerHTML = '<p class="led">Logga in för att söka plockhistorik.</p><button type="button" class="pappers" data-auth="login-oppna">Logga in</button>';
     } else {
-      box.innerHTML = '<h2>Plockhistorik</h2><label class="falt">Ordernummer<input id="historik-q" inputmode="numeric" autocomplete="off"></label><button type="button" class="pappers" data-auth="sok-historik">Sök historik</button><div id="historik-svar"></div>';
+      box.innerHTML = '<h2>Plockhistorik</h2><label class="falt">Ordernummer eller namn<input id="historik-q" autocomplete="off"></label><button type="button" class="pappers" data-auth="sok-historik">Sök historik</button><div id="historik-svar"></div>';
     }
     sektion.appendChild(box);
   }
@@ -566,11 +575,46 @@
     return !!(kamera && !kamera.hidden && video && video.srcObject);
   }
 
-  function sattFicklampa(pa) {
+  var lampaPa = false;
+
+  function ficklampaSpar() {
     var video = document.getElementById('video');
-    var track = video && video.srcObject && video.srcObject.getVideoTracks()[0];
+    var track = video && video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
+    if (!track) return null;
+    try {
+      var caps = track.getCapabilities ? track.getCapabilities() : null;
+      if (!caps || !caps.torch) return null;
+    } catch (e) {
+      return null;
+    }
+    return track;
+  }
+
+  function synkaLampaKnapp() {
+    var knapp = document.querySelector('[data-akt="ficklampa"]');
+    if (!knapp) return;
+    if (lampaPa && !knapp.classList.contains('pa')) knapp.classList.add('pa');
+    if (!lampaPa && knapp.classList.contains('pa')) knapp.classList.remove('pa');
+  }
+
+  function sattFicklampa(pa) {
+    var track = ficklampaSpar();
     if (!track || !track.applyConstraints) return Promise.resolve(false);
-    return track.applyConstraints({ advanced: [{ torch: !!pa }] }).then(function () { return true; }).catch(function () { return false; });
+    return track.applyConstraints({ advanced: [{ torch: !!pa }] }).then(function () {
+      lampaPa = !!pa;
+      synkaLampaKnapp();
+      return true;
+    }).catch(function () { return false; });
+  }
+
+  function hanteraLampaKlick(ev) {
+    var knapp = ev.target.closest('[data-akt="ficklampa"]');
+    if (!knapp) return;
+    if (torchAuto) torchAuto.pausaManuell();
+    if (!lampaPa) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    sattFicklampa(false);
   }
 
   function startaTorch() {
@@ -585,14 +629,22 @@
         torchAuto.nyKamerasession();
       }
       kameraVarIgång = igang;
-      if (!igang || !autoLampaPa()) return;
+      if (!igang || !autoLampaPa() || !ficklampaSpar()) return;
       var luma = window.PickrTorchAuto.lumaFranVideo(document.getElementById('video'));
       if (luma == null) return;
       var beslut = torchAuto.prova(luma, Date.now(), { aktiv: true });
-      if (beslut === 'on') sattFicklampa(true);
-      if (beslut === 'off') sattFicklampa(false);
+      if (beslut === 'on' || beslut === 'off') {
+        sattFicklampa(beslut === 'on').then(function (ok) {
+          if (ok && torchAuto) torchAuto.bekrafta(beslut, Date.now());
+        });
+      }
     }, 450);
   }
+
+  window.PickrLampa = {
+    arPa: function () { return lampaPa; },
+    satt: sattFicklampa
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

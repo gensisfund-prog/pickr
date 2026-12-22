@@ -20,9 +20,18 @@ assert(auto.prova(20, 1000, { aktiv: true }) == null, 'mörker under 1,8 s tänd
 assert(auto.prova(80, 1200, { aktiv: true }) == null, 'kort glimt nollställer mörkerräknaren');
 assert(auto.prova(20, 1300, { aktiv: true }) == null, 'ny mörkerperiod börjar om');
 assert(auto.prova(20, 3100, { aktiv: true }) === 'on', 'ihållande mörker tänder lampan');
+auto.bekrafta('on', 3100);
+assert(auto.arAutoPa() === true, 'lampan räknas som tänd först efter bekräftelse');
 assert(auto.prova(200, 4000, { aktiv: true }) == null, 'cooldown hindrar omedelbar släckning');
 assert(auto.prova(200, 9200, { aktiv: true }) == null, 'kort ljus släcker inte');
 assert(auto.prova(200, 12800, { aktiv: true }) === 'off', 'ihållande ljus släcker efter cooldown');
+auto.bekrafta('off', 12800);
+assert(auto.arAutoPa() === false, 'lampan räknas som släckt efter bekräftelse');
+
+const misslyckad = skapa();
+misslyckad.prova(20, 0, { aktiv: true });
+assert(misslyckad.prova(20, 1800, { aktiv: true }) === 'on', 'mörker kan föreslå tändning');
+assert(misslyckad.arAutoPa() === false, 'misslyckad hårdvara lämnar auto-läget av');
 
 const manuell = skapa();
 manuell.prova(20, 0, { aktiv: true });

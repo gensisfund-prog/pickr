@@ -192,6 +192,14 @@ function login(ctx, kod) {
     assert(hist.ok && hist.traffar.length >= 2, 'inloggad användare kan söka historik');
     assert(hist.traffar[0].handelse === 'ÅNGRAD' && hist.traffar[1].handelse === 'PLOCKAD', 'historik är nyast först');
     assert(hist.traffar[0].operator === 'Kim' && hist.traffar[1].operator === 'Kim', 'historik visar kontots namn');
+    const medMellanrum = post(ctx, { action: 'sokHistorik', token: user.token, q: '5016 2205' });
+    assert(medMellanrum.ok && medMellanrum.traffar.length >= 2, 'ordernummer med mellanslag matchar');
+    const gemensam = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Lag 1', typ: 'gemensam' });
+    const lag = login(ctx, gemensam.kod);
+    post(ctx, { action: 'laggIn', fack: 'B2', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    post(ctx, { action: 'plockaOrder', token: lag.token, ordernr: '50162205', operator: 'Hack' });
+    const namnSok = post(ctx, { action: 'sokHistorik', token: user.token, q: 'Lag 1' });
+    assert(namnSok.ok && namnSok.traffar.some((r) => r.operator === 'Lag 1'), 'operatörsnamn med mellanslag matchar');
   }
 
   {

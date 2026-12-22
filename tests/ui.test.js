@@ -2,6 +2,7 @@
 
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { start } = require('./mock-server');
 
@@ -81,7 +82,9 @@ async function skrivKod(page, kod) {
     assert(overlayHidden, 'appen öppnas utan inloggning');
     assert(await page.locator('#app h1').first().textContent() === 'Pickr', 'startsidan syns utan kod');
     assert(googleCalls.length === 0, 'inga anrop till live Apps Script');
-    await page.screenshot({ path: '/opt/cursor/artifacts/defcon3-home.png' });
+    const artifacts = process.env.PICKR_ARTIFACTS_DIR || os.tmpdir();
+    fs.mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({ path: path.join(artifacts, 'defcon3-home.png') });
 
     await page.click('text=Plocklista');
     await page.waitForSelector('text=Klar');
@@ -129,6 +132,12 @@ async function skrivKod(page, kod) {
     await skrivKod(page, userKod);
     await page.waitForFunction(() => document.getElementById('auth-overlay').hidden);
     await page.click('[data-akt="oppna-meny"]');
+    await page.waitForTimeout(700);
+    const menySvar = await Promise.race([
+      page.locator('#meny-sheet').textContent(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('menyn frös')), 2000))
+    ]);
+    assert(String(menySvar).includes('Byt person'), 'inloggad meny öppnas utan att frysa');
     assert(await page.locator('[data-auth="admin"]').count() === 0, 'vanlig användare ser inte admin');
     const namnKnapp = await page.locator('[data-akt="byt-operator"]').first().textContent();
     assert(String(namnKnapp).includes('Kim'), 'delad telefon byter till den nya personens namn');
@@ -169,6 +178,41 @@ async function skrivKod(page, kod) {
     await page.waitForTimeout(400);
     const efterNamn = await page.locator('[data-akt="byt-operator"]').first().textContent();
     assert(String(efterNamn).includes('Kimmo'), 'gemensamt konto kan byta namn');
+
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.click('text=Sök');
+    await page.waitForSelector('#historik-q');
+    assert(await page.locator('#historik-q').getAttribute('inputmode') !== 'numeric', 'historiksök tillåter namn');
+    await page.fill('#historik-q', 'Lag 1');
+    await page.press('#historik-q', 'Enter');
+    await page.waitForTimeout(400);
+
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.click('text=Inventering');
+    await page.waitForSelector('[data-akt="ficklampa"]', { timeout: 8000 });
+    await page.evaluate(async () => {
+      const video = document.getElementById('video');
+      const track = {
+        applyConstraints: async () => {},
+        getCapabilities: () => ({ torch: true }),
+        stop() {}
+      };
+      Object.defineProperty(video, 'srcObject', {
+        configurable: true,
+        get() { return { getVideoTracks: () => [track] }; }
+      });
+      document.getElementById('kamera').hidden = false;
+      await window.PickrLampa.satt(true);
+    });
+    assert(await page.locator('[data-akt="ficklampa"]').evaluate((el) => el.classList.contains('pa')), 'auto-lampa markerar Lampa');
+    await page.evaluate(() => {
+      const knapp = document.querySelector('[data-akt="ficklampa"]');
+      knapp.disabled = false;
+      knapp.click();
+    });
+    await page.waitForTimeout(200);
+    assert(await page.locator('[data-akt="ficklampa"]').evaluate((el) => !el.classList.contains('pa')), 'ett tryck släcker auto-lampan');
+    assert(await page.evaluate(() => window.PickrLampa.arPa() === false), 'lampan är släckt efter ett tryck');
 
     const testPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await testPage.addInitScript(() => {

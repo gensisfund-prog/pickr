@@ -1,14 +1,14 @@
 (function (root) {
   function skapaTorchAuto() {
-    var morkSedan = 0;
-    var ljusSedan = 0;
-    var senVaxel = 0;
+    var morkSedan = null;
+    var ljusSedan = null;
+    var senVaxel = null;
     var autoPa = false;
     var manuell = false;
 
     function nollstallRaknare() {
-      morkSedan = 0;
-      ljusSedan = 0;
+      morkSedan = null;
+      ljusSedan = null;
     }
 
     return {
@@ -24,36 +24,40 @@
       },
       arAutoPa: function () { return autoPa; },
       arManuell: function () { return manuell; },
+      bekrafta: function (beslut, nu) {
+        if (beslut === 'on') autoPa = true;
+        if (beslut === 'off') autoPa = false;
+        senVaxel = nu || Date.now();
+        nollstallRaknare();
+      },
+      aterstall: function (pa) {
+        autoPa = !!pa;
+        nollstallRaknare();
+      },
       prova: function (luma, nu, installning) {
         if (!installning || !installning.aktiv || manuell) {
           nollstallRaknare();
           return null;
         }
-        if (senVaxel && nu - senVaxel < 6000) return null;
+        if (senVaxel != null && nu - senVaxel < 6000) return null;
         if (!autoPa) {
           if (luma < 42) {
-            if (!morkSedan) morkSedan = nu;
+            if (morkSedan == null) morkSedan = nu;
             if (nu - morkSedan >= 1800) {
-              autoPa = true;
-              senVaxel = nu;
-              nollstallRaknare();
               return 'on';
             }
           } else {
-            morkSedan = 0;
+            morkSedan = null;
           }
           return null;
         }
         if (luma > 135) {
-          if (!ljusSedan) ljusSedan = nu;
+          if (ljusSedan == null) ljusSedan = nu;
           if (nu - ljusSedan >= 3600) {
-            autoPa = false;
-            senVaxel = nu;
-            nollstallRaknare();
             return 'off';
           }
         } else {
-          ljusSedan = 0;
+          ljusSedan = null;
         }
         return null;
       }
