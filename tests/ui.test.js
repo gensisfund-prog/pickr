@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { start } = require('./mock-server');
+const { post } = require('./gas-mock');
 
 const ROOT = path.join(__dirname, '..');
 const MIME = {
@@ -214,10 +215,10 @@ async function bottenKnappar(page) {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
-    assert(html.includes('app.css?v=21') && html.includes('app.js?v=21') && html.includes('torch-auto.js?v=21'), 'index använder ?v=21');
+    assert(html.includes('app.css?v=22') && html.includes('app.js?v=22') && html.includes('torch-auto.js?v=22'), 'index använder ?v=22');
     assert(!html.includes('auth.js'), 'index laddar inte separat auth.js');
     assert(!html.includes('testlage'), 'index har ingen testlägesbanner');
-    assert(sw.includes('fack-skal-v21') && sw.includes('./app.css?v=21') && sw.includes('./app.js?v=21') && sw.includes('./torch-auto.js?v=21'), 'sw precache matchar index');
+    assert(sw.includes('fack-skal-v22') && sw.includes('./app.css?v=22') && sw.includes('./app.js?v=22') && sw.includes('./torch-auto.js?v=22'), 'sw precache matchar index');
     assert(appSrc.includes('async function Yn('), 'app.js har Yn POST-hjälparen');
     assert(!appSrc.includes('MutationObserver'), 'app.js använder inte MutationObserver');
     assert(!/Testläge|Rensa testläge|Testläge på den här telefonen|Stäng av Testläge/.test(appSrc + cssSrc + html), 'inga Testläge-texter i app, css eller html');
@@ -272,20 +273,11 @@ async function bottenKnappar(page) {
     await page.click('#auto-lampa-val');
     lampa = await autoLampaLage(page);
     assert(lampa.pressed === 'true' && lampa.checked, 'auto-lampa kan slås på igen efter omladdning');
-    assert(await page.locator('#auto-lampa-val').isVisible(), 'automatisk ficklampa syns högst upp i Inställningar');
-    const avancerat = page.locator('details.install-avancerat');
-    assert(await avancerat.count() === 1, 'Inställningar har Avancerat (server)');
-    assert((await avancerat.locator('summary').textContent()) === 'Avancerat (server)', 'avancerat-sammanfattningen heter Avancerat (server)');
-    assert(await avancerat.evaluate((el) => el.open === false), 'Avancerat (server) är hopfällt som standard');
-    assert(await page.locator('#script-url').isVisible() === false, 'server-URL syns inte när Avancerat är hopfällt');
-    const lampaBox = await page.locator('#auto-lampa-val').boundingBox();
-    const avanceratBox = await avancerat.boundingBox();
-    assert(lampaBox && avanceratBox && lampaBox.y < avanceratBox.y, 'fyllAutoLampa lägger lampan ovanför Avancerat');
-    await avancerat.locator('summary').click();
-    assert(await avancerat.evaluate((el) => el.open === true), 'Avancerat kan öppnas');
-    assert(await page.locator('#script-url').isVisible(), 'server-URL syns inne i Avancerat');
-    assert(await page.locator('[data-akt="testa-url"]').count() === 1, 'Testa koppling finns i Avancerat');
-    assert(await page.locator('[data-akt="spara-url"]').count() === 1, 'Spara finns i Avancerat');
+    assert(await page.locator('#auto-lampa-val').isVisible(), 'utloggad: automatisk ficklampa syns i Inställningar');
+    assert(await page.locator('.install-avancerat').count() === 0, 'utloggad: Avancerat (server) finns inte i DOM');
+    assert(await page.locator('#script-url').count() === 0, 'utloggad: server-URL finns inte i DOM');
+    assert(await page.locator('[data-akt="testa-url"]').count() === 0, 'utloggad: Testa koppling finns inte');
+    assert(await page.locator('[data-akt="spara-url"]').count() === 0, 'utloggad: Spara adressen finns inte');
 
     await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
     await page.click('#hem-skarm [data-auth="login-oppna"]');
@@ -387,8 +379,52 @@ async function bottenKnappar(page) {
     await triggaSynk(page);
     await page.waitForTimeout(400);
 
+    await page.click('#bottenmeny >> text=Fack');
+    await page.waitForTimeout(400);
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const app = document.getElementById('app');
+      if (app.firstElementChild) app.firstElementChild.setAttribute('data-synk-mark', '1');
+    });
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    assert(await page.locator('#app [data-synk-mark="1"]').count() === 1, 'bakgrundssynk med oförändrad data bygger inte om #app');
+    post(mock.ctx, { action: 'laggIn', fack: 'Z9', ordernr: '50162205', pos: '10', serienr: '7654321' });
+    await triggaSynk(page);
+    await page.waitForTimeout(600);
+    assert(await page.locator('#app [data-synk-mark="1"]').count() === 0, 'bakgrundssynk med ändrad data bygger om #app');
+    assert((await page.locator('#app').innerText()).includes('7654321') || (await page.locator('#app').innerText()).includes('Z9'), 'ändrad synkdata syns i UI');
+
+    await page.click('.synk-prick');
+    await page.waitForSelector('#synk-ruta');
+    await page.evaluate(() => {
+      const app = document.getElementById('app');
+      if (app.firstElementChild) app.firstElementChild.setAttribute('data-synk-mark', 'manuell');
+    });
+    await page.click('#synk-ruta >> text=Synka nu');
+    await page.waitForTimeout(600);
+    assert((await page.locator('#synk-ruta').textContent()).includes('Synkad'), 'Synka nu fungerar fortfarande');
+    assert(await page.locator('#app [data-synk-mark="manuell"]').count() === 0, 'Synka nu ritar om UI');
+    await page.click('#synk-ruta >> text=Stäng');
+
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa har ingen idle-timer när kameran är av');
+
     await oppnaInstallningar(page);
-    await page.locator('details.install-avancerat summary').click();
+    assert(await page.locator('#auto-lampa-val').isVisible(), 'admin: automatisk ficklampa syns i Inställningar');
+    const avancerat = page.locator('details.install-avancerat');
+    assert(await avancerat.count() === 1, 'admin: Inställningar har Avancerat (server)');
+    assert((await avancerat.locator('summary').textContent()) === 'Avancerat (server)', 'admin: avancerat-sammanfattningen heter Avancerat (server)');
+    assert(await avancerat.evaluate((el) => el.open === false), 'admin: Avancerat (server) är hopfällt som standard');
+    assert(await page.locator('#script-url').isVisible() === false, 'admin: server-URL syns inte när Avancerat är hopfällt');
+    const lampaBox = await page.locator('#auto-lampa-val').boundingBox();
+    const avanceratBox = await avancerat.boundingBox();
+    assert(lampaBox && avanceratBox && lampaBox.y < avanceratBox.y, 'admin: fyllAutoLampa lägger lampan ovanför Avancerat');
+    await avancerat.locator('summary').click();
+    assert(await avancerat.evaluate((el) => el.open === true), 'admin: Avancerat kan öppnas');
+    assert(await page.locator('#script-url').isVisible(), 'admin: server-URL syns inne i Avancerat');
+    assert(await page.locator('[data-akt="testa-url"]').count() === 1, 'admin: Testa koppling finns i Avancerat');
+    assert(await page.locator('[data-akt="spara-url"]').count() === 1, 'admin: Spara finns i Avancerat');
     await page.fill('#script-url', 'https://script.google.com/macros/s/pickr-test/exec');
     await page.route('https://script.google.com/**', async (route) => {
       googleCalls.push(route.request().url());
@@ -466,6 +502,12 @@ async function bottenKnappar(page) {
     assert(userHem[0] === 'Scanna' && userHem[1] === 'Inventering', 'vanlig användare ser Scanna och Inventering');
     assert(String(userHem[2]).includes('Inloggad som Kim A') && String(userHem[2]).includes('Logga ut'), 'vanlig användare ser konto på hem');
     assert(!userHem.includes('Admin'), 'vanlig användare ser inte Admin');
+    await oppnaInstallningar(page);
+    assert(await page.locator('#auto-lampa-val').isVisible(), 'vanlig användare: automatisk ficklampa syns i Inställningar');
+    assert(await page.locator('.install-avancerat').count() === 0, 'vanlig användare: Avancerat (server) finns inte i DOM');
+    assert(await page.locator('#script-url').count() === 0, 'vanlig användare: server-URL finns inte i DOM');
+    await page.click('.tillbaka[data-akt="hem"]');
+    await page.waitForSelector('#hem-skarm');
     await page.click('[data-akt="oppna-meny"]');
     await page.waitForTimeout(700);
     const menySvar = await Promise.race([
@@ -531,8 +573,10 @@ async function bottenKnappar(page) {
         get() { return { getVideoTracks: () => [track] }; }
       });
       document.getElementById('kamera').hidden = false;
+      window.PickrLampa.kameraStart();
       await window.PickrLampa.satt(true);
     });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === true), 'auto-lampa startar timer när kameran är aktiv');
     assert(await page.locator('[data-akt="ficklampa"]').evaluate((el) => el.classList.contains('pa')), 'auto-lampa markerar Lampa');
     await page.evaluate(() => {
       const knapp = document.querySelector('[data-akt="ficklampa"]');
@@ -546,8 +590,10 @@ async function bottenKnappar(page) {
       document.getElementById('kamera').hidden = true;
       const video = document.getElementById('video');
       video.srcObject = null;
+      window.PickrLampa.kameraStop();
       await window.PickrLampa.aterstall();
     });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa stoppar timer när kameran stängs');
     await page.waitForTimeout(500);
     await page.evaluate(() => {
       const video = document.getElementById('video');
@@ -561,6 +607,7 @@ async function bottenKnappar(page) {
         get() { return { getVideoTracks: () => [track] }; }
       });
       document.getElementById('kamera').hidden = false;
+      window.PickrLampa.kameraStart();
     });
     await page.waitForTimeout(500);
     await page.evaluate(() => {
@@ -584,6 +631,31 @@ async function bottenKnappar(page) {
       await window.PickrLampa.satt(true);
     });
     assert(await page.evaluate(() => window.PickrLampa.felTill() > Date.now()), 'misslyckad ficklampa backar undan');
+    await page.evaluate(() => {
+      window.PickrLampa.kameraStop();
+      const video = document.getElementById('video');
+      const track = {
+        applyConstraints: async () => {},
+        getCapabilities: () => ({ torch: true }),
+        stop() {}
+      };
+      Object.defineProperty(video, 'srcObject', {
+        configurable: true,
+        get() { return { getVideoTracks: () => [track] }; }
+      });
+      document.getElementById('kamera').hidden = false;
+      window.PickrTorchAuto.lumaFranVideo = () => 10;
+      window.PickrLampa.kameraStart();
+    });
+    await page.waitForTimeout(3200);
+    assert(await page.evaluate(() => window.PickrLampa.arPa() === true), 'auto-lampa tänder när kameran är aktiv och det är mörkt');
+    await page.evaluate(() => {
+      document.getElementById('kamera').hidden = true;
+      document.getElementById('video').srcObject = null;
+      window.PickrLampa.kameraStop();
+    });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa lämnar ingen idle-timer efter kamerastopp');
+    assert(await page.evaluate(() => window.PickrLampa.arPa() === false), 'auto-lampa släcks när kameran stoppas');
     assert(pageErrors.length === 0, 'inga uncaught pageerror under UI-körningen' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
   } catch (err) {
     failed += 1;
