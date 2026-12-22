@@ -284,6 +284,7 @@
   }
 
   function visaLogin(meddelande) {
+    sakerstallOverlay();
     vy = 'login';
     kod = '';
     fel = meddelande || '';
@@ -302,6 +303,11 @@
   }
 
   function loggaIn() {
+    if (testlage()) {
+      fel = 'Stäng av Testläge i Inställningar för att logga in.';
+      rita();
+      return;
+    }
     if (upptagen || kod.length !== 6 || vantanKvar()) return;
     upptagen = true;
     fel = '';
@@ -497,34 +503,7 @@
   }
 
   function fyllMeny() {
-    if (testlage()) return;
     var session = lasSession();
-    var meny = document.getElementById('meny-sheet');
-    if (!meny) return;
-    if (!session && !meny.querySelector('[data-auth="login-oppna"]')) {
-      var login = document.createElement('button');
-      login.type = 'button';
-      login.className = 'pappers';
-      login.setAttribute('data-auth', 'login-oppna');
-      login.textContent = 'Logga in';
-      meny.insertBefore(login, meny.lastElementChild);
-    }
-    if (session && !meny.querySelector('[data-auth="byt-person"]')) {
-      var byt = document.createElement('button');
-      byt.type = 'button';
-      byt.className = 'pappers';
-      byt.setAttribute('data-auth', 'byt-person');
-      byt.textContent = 'Byt person';
-      meny.insertBefore(byt, meny.lastElementChild);
-    }
-    if (session && session.anvandare && session.anvandare.roll === 'admin' && !meny.querySelector('[data-auth="admin"]')) {
-      var admin = document.createElement('button');
-      admin.type = 'button';
-      admin.className = 'pappers';
-      admin.setAttribute('data-auth', 'admin');
-      admin.textContent = 'Användare';
-      meny.insertBefore(admin, meny.lastElementChild);
-    }
     var pill = document.querySelector('.operator-pill');
     if (pill && session && session.anvandare && session.anvandare.namn && pill.textContent !== session.anvandare.namn) {
       pill.textContent = session.anvandare.namn;
@@ -557,20 +536,22 @@
     if (startad) return;
     startad = true;
     kopplaRita();
-    if (testlage()) return;
     sakerstallOverlay();
-    var session = lasSession();
-    if (session) {
-      api({ action: 'session' }).then(function (svar) {
-        if (!svar || !svar.ok) {
-          rensaSession();
-          return;
-        }
-        session.expires = svar.expires;
-        session.anvandare = svar.anvandare;
-        sparaSession(session);
-        efterRita();
-      }).catch(function () {});
+    if (!testlage()) {
+      var session = lasSession();
+      if (session) {
+        api({ action: 'session' }).then(function (svar) {
+          if (!svar || !svar.ok) {
+            rensaSession();
+            efterRita();
+            return;
+          }
+          session.expires = svar.expires;
+          session.anvandare = svar.anvandare;
+          sparaSession(session);
+          efterRita();
+        }).catch(function () {});
+      }
     }
     document.addEventListener('click', function (ev) {
       var authKnapp = ev.target.closest('[data-auth]');
@@ -579,10 +560,12 @@
         if (akt === 'siffra' && kod.length < 6) { kod += authKnapp.getAttribute('data-siffra'); fel = ''; rita(); }
         else if (akt === 'radera') { kod = kod.slice(0, -1); rita(); }
         else if (akt === 'login') loggaIn();
-        else if (akt === 'login-oppna') visaLogin('');
-        else if (akt === 'stang-login') { vy = 'klar'; fel = ''; rita(); }
+        else if (akt === 'login-oppna') {
+          visaLogin(testlage() ? 'Stäng av Testläge i Inställningar för att logga in.' : '');
+        }
+        else if (akt === 'stang-login') { vy = 'klar'; fel = ''; rita(); efterRita(); }
         else if (akt === 'admin') oppnaAdmin();
-        else if (akt === 'stang-admin') { vy = 'klar'; visadKod = ''; fel = ''; renameId = ''; rita(); }
+        else if (akt === 'stang-admin') { vy = 'klar'; visadKod = ''; fel = ''; renameId = ''; rita(); efterRita(); }
         else if (akt === 'skapa') skapaAnvandare();
         else if (akt === 'status') sattStatus(authKnapp.getAttribute('data-id'), authKnapp.getAttribute('data-status'));
         else if (akt === 'ny-kod') nyKod(authKnapp.getAttribute('data-id'));
@@ -591,13 +574,17 @@
         else if (akt === 'arkivera') arkiveraLogg();
         else if (akt === 'byt-person') {
           var s = lasSession();
-          if (s && s.token) api({ action: 'logout', token: s.token }).catch(function () {});
+          if (s && s.token && !testlage()) api({ action: 'logout', token: s.token }).catch(function () {});
           rensaSession();
           visaLogin('');
+          efterRita();
         }
         else if (akt === 'sok-historik') sokHistorikFranVy(false);
         else if (akt === 'sok-historik-fler') sokHistorikFranVy(true);
-        else if (akt === 'auto-lampa') vaxlaAutoLampa();
+        else if (akt === 'auto-lampa') {
+          ev.preventDefault();
+          vaxlaAutoLampa();
+        }
         return;
       }
       kravLoginForPlock(ev);
@@ -605,6 +592,14 @@
       bytNamnFranAppen(ev);
       hanteraLampaKlick(ev);
     }, true);
+    document.addEventListener('change', function (ev) {
+      var el = ev.target;
+      if (!el || !el.getAttribute) return;
+      if (el.getAttribute('data-auth') === 'auto-lampa' && el.type === 'checkbox') {
+        localStorage.setItem(AUTO_LAMPA_KEY, el.checked ? '1' : '0');
+        synkaAutoLampaKnapp();
+      }
+    });
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' && ev.target && ev.target.id === 'historik-q') {
         ev.preventDefault();
@@ -632,14 +627,19 @@
 
   function fyllSok() {
     var app = document.getElementById('app');
-    if (!app || app.querySelector('#sok-siffror') == null || app.querySelector('#plock-historik')) return;
+    if (!app || app.querySelector('#sok-siffror') == null) return;
     var sektion = app.querySelector('section.skarm');
     if (!sektion) return;
+    var inloggad = !!lasSession();
+    var bef = app.querySelector('#plock-historik');
+    if (bef && bef.getAttribute('data-inloggad') === (inloggad ? '1' : '0')) return;
+    if (bef) bef.remove();
     var box = document.createElement('div');
     box.id = 'plock-historik';
     box.className = 'plock-historik';
-    if (!lasSession()) {
-      box.innerHTML = '<p class="led">Logga in för att söka plockhistorik.</p><button type="button" class="pappers" data-auth="login-oppna">Logga in</button>';
+    box.setAttribute('data-inloggad', inloggad ? '1' : '0');
+    if (!inloggad) {
+      box.innerHTML = '<p class="led">Logga in i Inställningar för att söka plockhistorik.</p>';
     } else {
       box.innerHTML = '<h2>Plockhistorik</h2><label class="falt">Ordernummer eller namn<input id="historik-q" autocomplete="off"></label><button type="button" class="pappers" data-auth="sok-historik">Sök historik</button><div id="historik-svar"></div>';
     }
@@ -693,22 +693,88 @@
     return localStorage.getItem(AUTO_LAMPA_KEY) !== '0';
   }
 
-  function vaxlaAutoLampa() {
-    localStorage.setItem(AUTO_LAMPA_KEY, autoLampaPa() ? '0' : '1');
-    fyllInstallningar(true);
+  function kontoNyckel() {
+    var session = lasSession();
+    if (!session || !session.anvandare) return 'ut';
+    return String(session.anvandare.namn || '') + '|' + String(session.anvandare.roll || '') + '|' + String(session.token || '');
   }
 
-  function fyllInstallningar(tvinga) {
+  function fyllKonto() {
+    var svar = document.getElementById('installningar-svar');
+    if (!svar) return;
+    var sektion = svar.parentNode;
+    if (!sektion) return;
+    var nyckel = kontoNyckel();
+    var bef = document.getElementById('install-konto');
+    if (bef && bef.getAttribute('data-nyckel') === nyckel) return;
+    if (bef) bef.remove();
+    var session = lasSession();
+    var box = document.createElement('div');
+    box.id = 'install-konto';
+    box.className = 'install-konto';
+    box.setAttribute('data-nyckel', nyckel);
+    if (!session) {
+      box.innerHTML = '<p class="led" id="install-konto-status">Inte inloggad</p>'
+        + '<button type="button" class="prim" data-auth="login-oppna">Logga in</button>';
+    } else {
+      var namn = session.anvandare && session.anvandare.namn ? session.anvandare.namn : '';
+      var admin = session.anvandare && session.anvandare.roll === 'admin';
+      box.innerHTML = '<p class="led" id="install-konto-status">Inloggad som ' + saker(namn) + (admin ? ' (Admin)' : '') + '</p>'
+        + '<button type="button" class="pappers" data-auth="byt-person">Byt person / Logga ut</button>'
+        + (admin ? '<button type="button" class="pappers" data-auth="admin">Användare (Admin)</button>' : '');
+    }
+    var rubrik = sektion.querySelector('h1');
+    if (rubrik && rubrik.nextSibling) sektion.insertBefore(box, rubrik.nextSibling);
+    else if (rubrik) sektion.appendChild(box);
+    else sektion.insertBefore(box, sektion.firstChild);
+  }
+
+  function synkaAutoLampaKnapp() {
+    var knapp = document.getElementById('auto-lampa-val');
+    if (!knapp) return;
+    var pa = autoLampaPa();
+    knapp.setAttribute('aria-pressed', pa ? 'true' : 'false');
+    knapp.classList.toggle('pa', pa);
+    knapp.classList.toggle('av', !pa);
+    var lage = knapp.querySelector('.auto-lampa-lage');
+    if (lage) lage.textContent = pa ? 'PÅ' : 'AV';
+    var ruta = knapp.querySelector('.auto-lampa-ruta');
+    if (ruta) {
+      ruta.classList.toggle('checked', pa);
+      ruta.setAttribute('data-checked', pa ? '1' : '0');
+    }
+  }
+
+  function vaxlaAutoLampa() {
+    localStorage.setItem(AUTO_LAMPA_KEY, autoLampaPa() ? '0' : '1');
+    synkaAutoLampaKnapp();
+  }
+
+  function fyllAutoLampa() {
     var svar = document.getElementById('installningar-svar');
     if (!svar) return;
     var bef = document.getElementById('auto-lampa-val');
-    if (bef && !tvinga) return;
-    if (bef) bef.remove();
-    var rad = document.createElement('label');
-    rad.id = 'auto-lampa-val';
-    rad.className = 'auth-admin-val';
-    rad.innerHTML = '<input type="checkbox" data-auth="auto-lampa"' + (autoLampaPa() ? ' checked' : '') + '> Automatisk ficklampa vid mörker';
-    svar.parentNode.insertBefore(rad, svar);
+    if (bef) {
+      synkaAutoLampaKnapp();
+      return;
+    }
+    var knapp = document.createElement('button');
+    knapp.type = 'button';
+    knapp.id = 'auto-lampa-val';
+    knapp.className = 'auto-lampa-knapp';
+    knapp.setAttribute('data-auth', 'auto-lampa');
+    knapp.innerHTML = '<span class="auto-lampa-ruta" aria-hidden="true"></span>'
+      + '<span class="auto-lampa-text">Automatisk ficklampa vid mörker</span>'
+      + '<span class="auto-lampa-lage"></span>';
+    var konto = document.getElementById('install-konto');
+    if (konto && konto.nextSibling) svar.parentNode.insertBefore(knapp, konto.nextSibling);
+    else svar.parentNode.insertBefore(knapp, svar);
+    synkaAutoLampaKnapp();
+  }
+
+  function fyllInstallningar() {
+    fyllKonto();
+    fyllAutoLampa();
   }
 
   function kameraIgång() {
@@ -734,7 +800,13 @@
     var knapp = document.querySelector('[data-akt="ficklampa"]');
     if (!knapp) return;
     if (lampaPa && !knapp.classList.contains('pa')) knapp.classList.add('pa');
-    if (!lampaPa && knapp.classList.contains('pa')) knapp.classList.remove('pa');
+  }
+
+  function markeraLampaKnapp(pa) {
+    var knapp = document.querySelector('[data-akt="ficklampa"]');
+    if (!knapp) return;
+    if (pa) knapp.classList.add('pa');
+    else knapp.classList.remove('pa');
   }
 
   function nollstallLampa() {
@@ -742,7 +814,7 @@
     torchFelN = 0;
     torchFelTill = 0;
     if (torchAuto) torchAuto.nyKamerasession();
-    synkaLampaKnapp();
+    markeraLampaKnapp(false);
   }
 
   function sattFicklampa(pa) {
@@ -752,7 +824,7 @@
       lampaPa = !!pa;
       torchFelN = 0;
       torchFelTill = 0;
-      synkaLampaKnapp();
+      markeraLampaKnapp(lampaPa);
       return true;
     }).catch(function () {
       torchFelN += 1;
