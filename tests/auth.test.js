@@ -36,7 +36,11 @@ function login(ctx, kod) {
     const g = get(ctx, { action: 'plockstatus' });
     assert(g.ok, 'GET plockstatus utan session fungerar');
     const start = post(ctx, { action: 'startInventering' });
-    assert(start.ok, 'startInventering utan session fungerar');
+    assert(!start.ok && start.code === 'auth', 'startInventering utan session nekas');
+    const sparaInv = post(ctx, { action: 'sparaInventering', besokta: {}, rader: [] });
+    assert(!sparaInv.ok && sparaInv.code === 'auth', 'sparaInventering utan session nekas');
+    const taUt = post(ctx, { action: 'taUt', serienr: '1234567' });
+    assert(!taUt.ok && taUt.code === 'auth', 'taUt utan session nekas');
     const lista = post(ctx, { action: 'sparaPlocklista', rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
     assert(!lista.ok && (lista.code === 'auth' || lista.code === 'admin'), 'sparaPlocklista utan admin nekas');
     const hist = post(ctx, { action: 'sokHistorik', q: '50162205' });
@@ -245,6 +249,7 @@ function login(ctx, kod) {
     post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162205' });
     const inv = post(ctx, {
       action: 'sparaInventering',
+      token: admin.token,
       besokta: { B2: ['1234567'] },
       rader: [{ fack: 'B2', ordernr: '50162205', pos: '10', id: '50162205-10', serienr: '1234567' }]
     });
@@ -311,13 +316,140 @@ function login(ctx, kod) {
   {
     const { ctx, adminKod } = setup();
     const admin = login(ctx, adminKod);
-    const skyddade = ['plockaOrder', 'angraPlock', 'sparaPlocklista', 'sokHistorik', 'listaAnvandare', 'skapaAnvandare', 'sattAnvandareStatus', 'nyKodAnvandare', 'bytNamnAdmin', 'arkiveraPlocklogg', 'session', 'logout', 'bytNamn'];
+    const skyddade = ['plockaOrder', 'angraPlock', 'sparaPlocklista', 'sokHistorik', 'listaAnvandare', 'skapaAnvandare', 'sattAnvandareStatus', 'nyKodAnvandare', 'bytNamnAdmin', 'arkiveraPlocklogg', 'session', 'logout', 'bytNamn', 'startInventering', 'sparaInventering', 'taUt', 'rensaSenasteTimmen'];
     skyddade.forEach((action) => {
       const svar = get(ctx, { action, token: admin.token, kod: adminKod });
       assert(!svar.ok, action + ' via GET nekas');
     });
     const urlToken = get(ctx, { action: 'session', token: admin.token });
     assert(!urlToken.ok && !urlToken.token, 'GET-svar läcker inte token');
+  }
+
+  {
+    const { ctx, adminKod, store } = setup();
+    const admin = login(ctx, adminKod);
+    const userSkapad = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Kim' });
+    const user = login(ctx, userSkapad.kod);
+    const getRensa = get(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plocklogg: true });
+    assert(!getRensa.ok, 'rensaSenasteTimmen via GET nekas');
+    const userRensa = post(ctx, { action: 'rensaSenasteTimmen', token: user.token, plocklogg: true });
+    assert(!userRensa.ok && userRensa.code === 'admin', 'vanlig användare kan inte rensa senaste timmen');
+    const tom = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token });
+    assert(!tom.ok, 'rensaSenasteTimmen utan val nekas');
+    const ingen = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plocklogg: false, plockstatus: false, fack: false });
+    assert(!ingen.ok, 'rensaSenasteTimmen med alla val av nekas');
+
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [
+      { ordernr: '50162205', pos: '10', serienr: '1234567' },
+      { ordernr: '50162206', pos: '11', serienr: '1234568' }
+    ] });
+    post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    post(ctx, { action: 'laggIn', fack: 'A2', ordernr: '50162206', pos: '11', serienr: '1234568' });
+    post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162205' });
+    post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162206' });
+
+    if (!store.sheets.Plocklogg) store.sheets.Plocklogg = { name: 'Plocklogg', rows: [], hidden: false, frozen: 0 };
+    if (!store.sheets.Plocklogg.rows.length) store.sheets.Plocklogg.rows.push(['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack']);
+    store.sheets.Plocklogg.rows.push(['2020-01-01 10:00:00', '1', '50999991', 'PLOCKAD', 'Kim', 'Z9']);
+    const gammalIso = '2020-01-01T10:00:00.000Z';
+    store.sheets.Fack.rows.push(['2020-01-01 10:00:00', 'Z9', '50999993', '10', '50999993-10', '1111111', 'i fack', '', '']);
+
+    store.now += 61 * 60 * 1000;
+    post(ctx, { action: 'laggIn', fack: 'B2', ordernr: '50162207', pos: '12', serienr: '1234569' });
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [
+      { ordernr: '50162205', pos: '10', serienr: '1234567' },
+      { ordernr: '50162206', pos: '11', serienr: '1234568' },
+      { ordernr: '50162207', pos: '12', serienr: '1234569' }
+    ] });
+    post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162207' });
+
+    const baraLogg = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plocklogg: true });
+    assert(baraLogg.ok && baraLogg.rensat && baraLogg.rensat.plocklogg >= 1 && baraLogg.rensat.plockstatus === 0 && baraLogg.rensat.fack === 0, 'rensar bara Plocklogg när bara den är vald');
+    assert((store.sheets.Plocklogg.rows || []).some((r) => r[2] === '50999991'), 'plocklogg äldre än 60 minuter lämnas orörd');
+    assert(!(store.sheets.Plocklogg.rows || []).some((r) => r[2] === '50162207'), 'ny plocklogg från senaste timmen tas bort');
+    const kvarPlock = (store.sheets.Plocklista.rows || []).find((r) => r[2] === '50162207');
+    assert(kvarPlock && kvarPlock[8], 'plockstatus lämnas när bara Plocklogg rensas');
+    assert((store.sheets.Fack.rows || []).some((r) => r[5] === '1234569'), 'Fack lämnas när bara Plocklogg rensas');
+
+    store.sheets.Plocklista.rows.push(['99', '50999992-10', '50999992', '10', '7654321', '', '', '2020-01-01 10:00:00', 'Kim', '10:00', gammalIso]);
+    const baraStatus = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plockstatus: true });
+    assert(baraStatus.ok && baraStatus.rensat.plockstatus >= 1 && baraStatus.rensat.plocklogg === 0 && baraStatus.rensat.fack === 0, 'återställer bara plockstatus när bara den är vald');
+    const nyStatus = (store.sheets.Plocklista.rows || []).find((r) => r[2] === '50162207');
+    assert(nyStatus && !nyStatus[8] && !nyStatus[9] && !nyStatus[10], 'plockstatus från senaste timmen nollställs');
+    const gammalStatus = (store.sheets.Plocklista.rows || []).find((r) => r[2] === '50999992');
+    assert(gammalStatus && gammalStatus[8] === 'Kim' && gammalStatus[10] === gammalIso, 'plockstatus äldre än 60 minuter lämnas orörd');
+
+    const baraFack = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, fack: true });
+    assert(baraFack.ok && baraFack.rensat.fack >= 1 && baraFack.rensat.plocklogg === 0 && baraFack.rensat.plockstatus === 0, 'rensar bara Fack när bara den är vald');
+    assert(!(store.sheets.Fack.rows || []).some((r) => r[5] === '1234569'), 'fackrad från senaste timmen tas bort');
+    assert((store.sheets.Fack.rows || []).some((r) => r[5] === '1111111'), 'fackrad äldre än 60 minuter lämnas orörd');
+
+    post(ctx, { action: 'laggIn', fack: 'C3', ordernr: '50162208', pos: '13', serienr: '1234570' });
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [
+      { ordernr: '50162205', pos: '10', serienr: '1234567' },
+      { ordernr: '50162208', pos: '13', serienr: '1234570' }
+    ] });
+    post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162208' });
+    store.sheets.Plocklista.rows.push(['99', '50999992-10', '50999992', '10', '7654321', '', '', '2020-01-01 10:00:00', 'Kim', '10:00', gammalIso]);
+    const alla = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plocklogg: true, plockstatus: true, fack: true });
+    assert(alla.ok && alla.rensat.plocklogg >= 1 && alla.rensat.plockstatus >= 1 && alla.rensat.fack >= 1, 'rensar alla tre valen');
+    assert((store.sheets.Plocklogg.rows || []).some((r) => r[2] === '50999991'), 'äldre plocklogg finns kvar efter full rensning');
+    assert((store.sheets.Fack.rows || []).some((r) => r[5] === '1111111'), 'äldre fackrad finns kvar efter full rensning');
+    const gammalKvar = (store.sheets.Plocklista.rows || []).find((r) => r[2] === '50999992');
+    assert(gammalKvar && gammalKvar[8] === 'Kim', 'äldre plockstatus finns kvar efter full rensning');
+  }
+
+  {
+    const { ctx, adminKod } = setup();
+    const admin = login(ctx, adminKod);
+    const start = post(ctx, { action: 'startInventering', token: admin.token });
+    assert(start.ok, 'startInventering med session fungerar');
+    const sparaInv = post(ctx, { action: 'sparaInventering', token: admin.token, besokta: {}, rader: [] });
+    assert(sparaInv.ok, 'sparaInventering med session fungerar');
+  }
+
+  {
+    const { ctx, adminKod, store } = setup();
+    const admin = login(ctx, adminKod);
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    store.now += 61 * 60 * 1000;
+    const gammalTid = '2020-01-01 10:00:00';
+    const nyss = ctx.nuTid();
+    store.sheets.Fack.rows.push([gammalTid, 'Z8', '50999994', '10', '50999994-10', '2222222', 'plockad', nyss, '']);
+    const rensaFack = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, fack: true });
+    assert(rensaFack.ok, 'fackrensning med gammal rad och ny uttagstid lyckas');
+    const gammalUttagen = (store.sheets.Fack.rows || []).find((r) => r[5] === '2222222');
+    assert(gammalUttagen && gammalUttagen[0] === gammalTid && gammalUttagen[7] === nyss, 'gammal Fack-rad med ny uttagen_tid raderas inte');
+  }
+
+  {
+    const { ctx, adminKod, store } = setup();
+    const admin = login(ctx, adminKod);
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    const plock = post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162205' });
+    assert(plock.ok, 'order kan plockas före plockstatusrensning');
+    const fore = (store.sheets.Fack.rows || []).find((r) => r[5] === '1234567');
+    assert(fore && fore[6] === 'plockad' && fore[7], 'plockning markerar Fack-raden som plockad');
+    const ater = post(ctx, { action: 'rensaSenasteTimmen', token: admin.token, plockstatus: true });
+    assert(ater.ok && ater.rensat.plockstatus >= 1, 'plockstatusrensning återställer senaste plocket');
+    const efter = (store.sheets.Fack.rows || []).find((r) => r[5] === '1234567');
+    assert(efter && efter[6] === 'i fack' && !efter[7], 'plockstatusrensning lägger tillbaka Fack-raden i facket');
+    const lista = (store.sheets.Plocklista.rows || []).find((r) => r[2] === '50162205');
+    assert(lista && !lista[8] && !lista[9] && !lista[10], 'plockstatusrensning nollställer Plocklista');
+    const start = post(ctx, { action: 'startInventering', token: admin.token });
+    assert(start.ok && (start.iFack || []).some((r) => r.serienr === '1234567'), 'återställd skiva syns som i fack');
+    const igen = post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162205' });
+    assert(igen.ok, 'återställd order går att plocka igen');
+  }
+
+  {
+    const { ctx } = setup();
+    assert(ctx.tidTillMs('9999') === 0, 'bogus tidssträng 9999 ger 0');
+    assert(ctx.inomSenasteTimmen('9999', Date.now() - 60 * 60 * 1000) === false, '9999 räknas aldrig som senaste timmen');
+    const framtid = String(Date.now() + 10 * 60 * 1000);
+    assert(ctx.inomSenasteTimmen(framtid, Date.now() - 60 * 60 * 1000) === false, 'framtida epoch mer än 60 s framåt räknas inte');
   }
 
   console.log(passed + ' passed, ' + failed + ' failed');

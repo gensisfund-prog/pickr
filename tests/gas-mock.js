@@ -185,13 +185,24 @@ function loadBackend(store) {
         const buf = crypto.createHmac('sha256', String(key)).update(String(text), 'utf8').digest();
         return Array.from(buf).map((b) => (b > 127 ? b - 256 : b));
       },
-      formatDate(date, _tz, fmt) {
+      formatDate(date, tz, fmt) {
         const d = date instanceof Date ? date : new Date(date);
-        const iso = new Date(d.getTime()).toISOString();
-        if (fmt.indexOf('HH') !== -1) {
-          return iso.slice(0, 19).replace('T', ' ');
+        const delar = new Intl.DateTimeFormat('sv-SE', {
+          timeZone: tz || 'Europe/Stockholm',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
+        }).formatToParts(d);
+        const m = {};
+        for (const del of delar) m[del.type] = del.value;
+        if (String(fmt || '').indexOf('HH') !== -1) {
+          return `${m.year}-${m.month}-${m.day} ${m.hour}:${m.minute}:${m.second}`;
         }
-        return iso;
+        return `${m.year}-${m.month}-${m.day}`;
       },
     },
   };
