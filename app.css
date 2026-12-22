@@ -1397,3 +1397,40 @@ body.auth-last #flash { visibility: hidden; }
 .auto-lampa-knapp.pa .auto-lampa-lage { color: #22c55e; }
 .plock-historik { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .plock-historik h2 { font-size: 22px; margin: 8px 0 0; }
+.install-avancerat {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 8px 12px 12px;
+}
+.install-avancerat summary {
+  min-height: var(--hit);
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+.install-avancerat[open] summary { margin-bottom: 8px; }
+.synk-bak {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  background: rgb(0 0 0 / 28%);
+}
+.synk-ruta {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(108px + env(safe-area-inset-bottom));
+  z-index: 37;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #0c1f17;
+  border: 2px solid #1f6b45;
+  color: #f4fff8;
+}
+.synk-ruta p { margin: 0; }
+.synk-ruta .synk-ko { color: var(--soft); }
