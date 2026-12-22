@@ -9,6 +9,7 @@ function createStore() {
   return {
     sheets: {},
     props: {},
+    cache: {},
     now: Date.now(),
     logs: [],
   };
@@ -147,6 +148,21 @@ function loadBackend(store) {
           text,
           setMimeType() { return this; },
           getContent() { return this.text; },
+        };
+      },
+    },
+    CacheService: {
+      getScriptCache() {
+        return {
+          get(k) {
+            const e = store.cache[k];
+            if (!e || e.exp <= store.now) return null;
+            return e.v;
+          },
+          put(k, v, ttl) {
+            store.cache[k] = { v: String(v), exp: store.now + (Number(ttl) || 0) * 1000 };
+          },
+          remove(k) { delete store.cache[k]; },
         };
       },
     },

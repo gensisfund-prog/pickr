@@ -38,7 +38,9 @@ function login(ctx, kod) {
     const start = post(ctx, { action: 'startInventering' });
     assert(start.ok, 'startInventering utan session fungerar');
     const lista = post(ctx, { action: 'sparaPlocklista', rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
-    assert(lista.ok, 'sparaPlocklista utan session fungerar');
+    assert(!lista.ok && (lista.code === 'auth' || lista.code === 'admin'), 'sparaPlocklista utan admin nekas');
+    const hist = post(ctx, { action: 'sokHistorik', q: '50162205' });
+    assert(!hist.ok && hist.code === 'auth', 'sokHistorik utan session nekas');
     const inn = post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
     assert(inn.ok, 'laggIn utan session fungerar');
     const write = post(ctx, { action: 'plockaOrder', ordernr: '50162205', operator: 'Kim' });
@@ -71,7 +73,9 @@ function login(ctx, kod) {
     const namnLas = post(ctx, { action: 'bytNamn', token: user.token, namn: 'Kimmo' });
     assert(!namnLas.ok && namnLas.code === 'namn', 'personligt konto kan inte byta namn');
 
-    post(ctx, { action: 'sparaPlocklista', rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    const userSave = post(ctx, { action: 'sparaPlocklista', token: user.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    assert(!userSave.ok && userSave.code === 'admin', 'vanlig användare kan inte spara plocklista');
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
     post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
     const plock = post(ctx, {
       action: 'plockaOrder',
@@ -149,6 +153,62 @@ function login(ctx, kod) {
     const { ctx } = setup();
     const fel = login(ctx, '000000');
     assert(fel && !fel.ok, 'fel kod nekas');
+  }
+
+  {
+    const { ctx, adminKod, store } = setup();
+    const admin = login(ctx, adminKod);
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    post(ctx, { action: 'laggIn', fack: 'A1', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    post(ctx, { action: 'plockaOrder', token: admin.token, ordernr: '50162205', operator: 'X' });
+    const igen = post(ctx, {
+      action: 'sparaPlocklista',
+      token: admin.token,
+      rader: [
+        { ordernr: '50162205', pos: '10', serienr: '1234567' },
+        { ordernr: '50162206', pos: '11', serienr: '1234568' }
+      ]
+    });
+    assert(igen.ok, 'admin kan ladda om plocklistan');
+    const blad = store.sheets.Plocklista;
+    const rad = blad.rows.find((r) => r[2] === '50162205');
+    assert(rad && rad[8] === 'Big Boss' && rad[9] && rad[10], 'omladdad lista behåller plockad-status');
+    const ny = blad.rows.find((r) => r[2] === '50162206');
+    assert(ny && !ny[8], 'ny order på listan är inte plockad');
+  }
+
+  {
+    const { ctx, adminKod } = setup();
+    const admin = login(ctx, adminKod);
+    const userSkapad = post(ctx, { action: 'skapaAnvandare', token: admin.token, namn: 'Kim' });
+    const user = login(ctx, userSkapad.kod);
+    post(ctx, { action: 'sparaPlocklista', token: admin.token, rader: [{ ordernr: '50162205', pos: '10', serienr: '1234567' }] });
+    post(ctx, { action: 'laggIn', fack: 'B2', ordernr: '50162205', pos: '10', serienr: '1234567' });
+    post(ctx, { action: 'plockaOrder', token: user.token, ordernr: '50162205', operator: 'Hack' });
+    post(ctx, { action: 'angraPlock', token: user.token, ordernr: '50162205', operator: 'Hack' });
+    const getHist = get(ctx, { action: 'sokHistorik', q: '50162205', token: user.token });
+    assert(!getHist.ok, 'sokHistorik via GET nekas');
+    const hist = post(ctx, { action: 'sokHistorik', token: user.token, q: '50162205' });
+    assert(hist.ok && hist.traffar.length >= 2, 'inloggad användare kan söka historik');
+    assert(hist.traffar[0].handelse === 'ÅNGRAD' && hist.traffar[1].handelse === 'PLOCKAD', 'historik är nyast först');
+    assert(hist.traffar[0].operator === 'Kim' && hist.traffar[1].operator === 'Kim', 'historik visar kontots namn');
+  }
+
+  {
+    const { ctx, adminKod, store } = setup();
+    const a = 'device-aaa-111';
+    const b = 'device-bbb-222';
+    post(ctx, { action: 'login', kod: '000000', deviceId: a });
+    post(ctx, { action: 'login', kod: '000000', deviceId: a });
+    const tredje = post(ctx, { action: 'login', kod: '000000', deviceId: a });
+    assert(tredje.code === 'vanta' && tredje.retryAfterSec === 5, 'efter 3 fel blir det 5 sekunders väntan');
+    const annan = post(ctx, { action: 'login', kod: adminKod, deviceId: b });
+    assert(annan.ok, 'annan enhet låses inte av fel på första enheten');
+    store.now += 5000;
+    const efter = post(ctx, { action: 'login', kod: adminKod, deviceId: a });
+    assert(efter.ok, 'lyckad inloggning fungerar efter väntan');
+    const igenFel = post(ctx, { action: 'login', kod: '000000', deviceId: a });
+    assert(igenFel.code === 'kod', 'räknaren nollställs efter lyckad inloggning');
   }
 
   console.log(passed + ' passed, ' + failed + ' failed');

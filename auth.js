@@ -15,8 +15,18 @@
     bytNamn: true,
     listaAnvandare: true,
     skapaAnvandare: true,
-    sattAnvandareStatus: true
+    sattAnvandareStatus: true,
+    sparaPlocklista: true,
+    sokHistorik: true
   };
+  var VANTAR_KEY = 'pickr-login-vanta';
+  var DEVICE_KEY = 'pickr-device-id';
+  var AUTO_LAMPA_KEY = 'pickr-auto-lampa';
+  var vantanTill = 0;
+  var vantanTimer = 0;
+  var torchAuto = null;
+  var torchTimer = 0;
+  var kameraVarIgång = false;
 
   function testlage() {
     try {
@@ -97,8 +107,12 @@
       opts.body = JSON.stringify(data);
     }
     if (KRAVER_SESSION[data.action] && !session) {
-      visaLogin('Logga in för att markera plockad.');
+      visaLogin(data.action === 'sparaPlocklista' ? 'Logga in som admin för att spara listan.' : 'Logga in igen.');
       return Promise.resolve(jsonSvar({ ok: false, code: 'auth', message: 'Logga in igen.' }));
+    }
+    if (data.action === 'sparaPlocklista' && (!session || !session.anvandare || session.anvandare.roll !== 'admin')) {
+      visaLogin('Logga in som admin för att spara listan.');
+      return Promise.resolve(jsonSvar({ ok: false, code: 'admin', message: 'Bara admin kan spara plocklistan.' }));
     }
     return originalFetch(input, opts).then(function (res) {
       return res.clone().text().then(function (text) {
@@ -114,8 +128,18 @@
     });
   };
 
+  function deviceId() {
+    var id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  }
+
   function api(payload) {
     var session = lasSession();
+    if (payload.action === 'login') payload.deviceId = deviceId();
     if (payload.action !== 'login' && session) payload.token = session.token;
     return originalFetch(scriptUrl(), {
       method: 'POST',
@@ -173,8 +197,30 @@
       + '<p class="led">Skriv din 6-siffriga kod. Koden hör till dig, inte till telefonen.</p>'
       + '<p class="auth-kod" id="auth-kod">' + saker(kod.replace(/./g, '•')) + (kod.length < 6 ? '<span class="auth-kod-tom">' + '·'.repeat(6 - kod.length) + '</span>' : '') + '</p>'
       + (fel ? '<p class="fel">' + saker(fel) + '</p>' : '')
+      + (vantanKvar() ? '<p class="led" id="auth-vanta">Vänta ' + vantanKvar() + ' s</p>' : '')
       + knappsats()
       + '</section>';
+    var ok = overlay.querySelector('[data-auth="login"]');
+    if (ok && vantanKvar()) ok.disabled = true;
+  }
+
+  function vantanKvar() {
+    var kvar = Math.ceil((vantanTill - Date.now()) / 1000);
+    return kvar > 0 ? kvar : 0;
+  }
+
+  function startaVantan(sek) {
+    vantanTill = Date.now() + Math.max(1, Number(sek) || 1) * 1000;
+    localStorage.setItem(VANTAR_KEY, String(vantanTill));
+    clearInterval(vantanTimer);
+    vantanTimer = setInterval(function () {
+      if (!vantanKvar()) {
+        clearInterval(vantanTimer);
+        vantanTill = 0;
+        localStorage.removeItem(VANTAR_KEY);
+      }
+      if (vy === 'login') rita();
+    }, 250);
   }
 
   function adminHtml(session) {
@@ -219,7 +265,7 @@
   }
 
   function loggaIn() {
-    if (upptagen || kod.length !== 6) return;
+    if (upptagen || kod.length !== 6 || vantanKvar()) return;
     upptagen = true;
     fel = '';
     api({ action: 'login', kod: kod }).then(function (svar) {
@@ -227,6 +273,7 @@
       kod = '';
       if (!svar || !svar.ok) {
         fel = (svar && svar.message) || 'Fel kod.';
+        if (svar && svar.retryAfterSec) startaVantan(svar.retryAfterSec);
         rita();
         return;
       }
@@ -419,13 +466,132 @@
           rensaSession();
           visaLogin('');
         }
+        else if (akt === 'sok-historik') sokHistorikFranVy();
+        else if (akt === 'auto-lampa') vaxlaAutoLampa();
         return;
       }
       kravLoginForPlock(ev);
+      kravAdminForLista(ev);
       bytNamnFranAppen(ev);
+      if (ev.target.closest('[data-akt="ficklampa"]') && torchAuto) torchAuto.pausaManuell();
     }, true);
-    var obs = new MutationObserver(fyllMeny);
+    var obs = new MutationObserver(function () {
+      fyllMeny();
+      fyllSok();
+      fyllInstallningar();
+    });
     obs.observe(document.getElementById('app'), { childList: true, subtree: true });
+    startaTorch();
+    var sparadVanta = Number(localStorage.getItem(VANTAR_KEY) || 0);
+    if (sparadVanta > Date.now()) startaVantan(Math.ceil((sparadVanta - Date.now()) / 1000));
+  }
+
+  function arAdmin() {
+    var session = lasSession();
+    return !!(session && session.anvandare && session.anvandare.roll === 'admin');
+  }
+
+  function kravAdminForLista(ev) {
+    var knapp = ev.target.closest('[data-akt="plock-ny"], [data-akt="plock-anvand"], [data-akt="plock-fil"], [data-akt="plock-bild"], [data-akt="plock-las"]');
+    if (!knapp || testlage() || arAdmin()) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    visaLogin('Logga in som admin för att ändra plocklistan.');
+  }
+
+  function fyllSok() {
+    var app = document.getElementById('app');
+    if (!app || app.querySelector('#sok-siffror') == null || app.querySelector('#plock-historik')) return;
+    var sektion = app.querySelector('section.skarm');
+    if (!sektion) return;
+    var box = document.createElement('div');
+    box.id = 'plock-historik';
+    box.className = 'plock-historik';
+    if (!lasSession()) {
+      box.innerHTML = '<p class="led">Logga in för att söka plockhistorik.</p><button type="button" class="pappers" data-auth="login-oppna">Logga in</button>';
+    } else {
+      box.innerHTML = '<h2>Plockhistorik</h2><label class="falt">Ordernummer<input id="historik-q" inputmode="numeric" autocomplete="off"></label><button type="button" class="pappers" data-auth="sok-historik">Sök historik</button><div id="historik-svar"></div>';
+    }
+    sektion.appendChild(box);
+  }
+
+  function sokHistorikFranVy() {
+    var falt = document.getElementById('historik-q');
+    var ut = document.getElementById('historik-svar');
+    var q = falt ? String(falt.value || '').trim() : '';
+    if (!q || !ut) return;
+    api({ action: 'sokHistorik', q: q }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        ut.innerHTML = '<p class="fel">' + saker((svar && svar.message) || 'Kunde inte söka.') + '</p>';
+        return;
+      }
+      var rader = svar.traffar || [];
+      if (!rader.length) {
+        ut.innerHTML = '<p>Ingen historik.</p>';
+        return;
+      }
+      ut.innerHTML = rader.map(function (r) {
+        return '<article class="order"><h2>' + saker(r.ordernr) + '</h2><p>' + saker(r.handelse) + ' · ' + saker(r.operator) + '</p><p class="led">' + saker(r.tid) + (r.fack ? ' · ' + saker(r.fack) : '') + '</p></article>';
+      }).join('');
+    }).catch(function (err) {
+      ut.innerHTML = '<p class="fel">' + saker(err.message) + '</p>';
+    });
+  }
+
+  function autoLampaPa() {
+    return localStorage.getItem(AUTO_LAMPA_KEY) !== '0';
+  }
+
+  function vaxlaAutoLampa() {
+    localStorage.setItem(AUTO_LAMPA_KEY, autoLampaPa() ? '0' : '1');
+    fyllInstallningar(true);
+  }
+
+  function fyllInstallningar(tvinga) {
+    var svar = document.getElementById('installningar-svar');
+    if (!svar) return;
+    var bef = document.getElementById('auto-lampa-val');
+    if (bef && !tvinga) return;
+    if (bef) bef.remove();
+    var rad = document.createElement('label');
+    rad.id = 'auto-lampa-val';
+    rad.className = 'auth-admin-val';
+    rad.innerHTML = '<input type="checkbox" data-auth="auto-lampa"' + (autoLampaPa() ? ' checked' : '') + '> Automatisk ficklampa vid mörker';
+    svar.parentNode.insertBefore(rad, svar);
+  }
+
+  function kameraIgång() {
+    var kamera = document.getElementById('kamera');
+    var video = document.getElementById('video');
+    return !!(kamera && !kamera.hidden && video && video.srcObject);
+  }
+
+  function sattFicklampa(pa) {
+    var video = document.getElementById('video');
+    var track = video && video.srcObject && video.srcObject.getVideoTracks()[0];
+    if (!track || !track.applyConstraints) return Promise.resolve(false);
+    return track.applyConstraints({ advanced: [{ torch: !!pa }] }).then(function () { return true; }).catch(function () { return false; });
+  }
+
+  function startaTorch() {
+    if (!window.PickrTorchAuto) return;
+    torchAuto = window.PickrTorchAuto.skapa();
+    clearInterval(torchTimer);
+    torchTimer = setInterval(function () {
+      var igang = kameraIgång();
+      if (igang && !kameraVarIgång) torchAuto.nyKamerasession();
+      if (!igang && kameraVarIgång) {
+        if (torchAuto.arAutoPa()) sattFicklampa(false);
+        torchAuto.nyKamerasession();
+      }
+      kameraVarIgång = igang;
+      if (!igang || !autoLampaPa()) return;
+      var luma = window.PickrTorchAuto.lumaFranVideo(document.getElementById('video'));
+      if (luma == null) return;
+      var beslut = torchAuto.prova(luma, Date.now(), { aktiv: true });
+      if (beslut === 'on') sattFicklampa(true);
+      if (beslut === 'off') sattFicklampa(false);
+    }, 450);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

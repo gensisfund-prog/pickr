@@ -40,7 +40,9 @@ async function skrivKod(page, kod) {
 }
 
 (async () => {
-  const playwright = require('/tmp/pw/node_modules/playwright');
+  let playwright;
+  try { playwright = require('playwright'); }
+  catch (e) { playwright = require('/tmp/pw/node_modules/playwright'); }
   const mock = await start(8787);
   const site = await staticServer(8788);
   const browser = await playwright.chromium.launch({ headless: true });
@@ -84,6 +86,15 @@ async function skrivKod(page, kod) {
     await page.click('text=Plocklista');
     await page.waitForSelector('text=Klar');
     assert(true, 'plocklista kan öppnas utan inloggning');
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.click('text=Sök');
+    await page.waitForSelector('#plock-historik');
+    assert((await page.locator('#plock-historik').textContent()).includes('Logga in'), 'historik kräver inloggning');
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.click('text=Inställningar');
+    await page.waitForSelector('#auto-lampa-val');
+    assert(await page.locator('#auto-lampa-val input').isChecked(), 'automatisk ficklampa är på som standard');
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
 
     await page.click('[data-akt="oppna-meny"]');
     await page.waitForSelector('[data-auth="login-oppna"]');

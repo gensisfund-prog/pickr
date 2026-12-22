@@ -1321,3 +1321,5 @@ body.auth-last #flash { visibility: hidden; }
   font-size: 22px;
 }
 .auth-admin-val { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.plock-historik { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.plock-historik h2 { font-size: 22px; margin: 8px 0 0; }
