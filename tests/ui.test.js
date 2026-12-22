@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { start } = require('./mock-server');
+const { post } = require('./gas-mock');
 
 const ROOT = path.join(__dirname, '..');
 const MIME = {
@@ -378,6 +379,37 @@ async function bottenKnappar(page) {
     await triggaSynk(page);
     await page.waitForTimeout(400);
 
+    await page.click('#bottenmeny >> text=Fack');
+    await page.waitForTimeout(400);
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const app = document.getElementById('app');
+      if (app.firstElementChild) app.firstElementChild.setAttribute('data-synk-mark', '1');
+    });
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    assert(await page.locator('#app [data-synk-mark="1"]').count() === 1, 'bakgrundssynk med oförändrad data bygger inte om #app');
+    post(mock.ctx, { action: 'laggIn', fack: 'Z9', ordernr: '50162205', pos: '10', serienr: '7654321' });
+    await triggaSynk(page);
+    await page.waitForTimeout(600);
+    assert(await page.locator('#app [data-synk-mark="1"]').count() === 0, 'bakgrundssynk med ändrad data bygger om #app');
+    assert((await page.locator('#app').innerText()).includes('7654321') || (await page.locator('#app').innerText()).includes('Z9'), 'ändrad synkdata syns i UI');
+
+    await page.click('.synk-prick');
+    await page.waitForSelector('#synk-ruta');
+    await page.evaluate(() => {
+      const app = document.getElementById('app');
+      if (app.firstElementChild) app.firstElementChild.setAttribute('data-synk-mark', 'manuell');
+    });
+    await page.click('#synk-ruta >> text=Synka nu');
+    await page.waitForTimeout(600);
+    assert((await page.locator('#synk-ruta').textContent()).includes('Synkad'), 'Synka nu fungerar fortfarande');
+    assert(await page.locator('#app [data-synk-mark="manuell"]').count() === 0, 'Synka nu ritar om UI');
+    await page.click('#synk-ruta >> text=Stäng');
+
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa har ingen idle-timer när kameran är av');
+
     await oppnaInstallningar(page);
     assert(await page.locator('#auto-lampa-val').isVisible(), 'admin: automatisk ficklampa syns i Inställningar');
     const avancerat = page.locator('details.install-avancerat');
@@ -541,8 +573,10 @@ async function bottenKnappar(page) {
         get() { return { getVideoTracks: () => [track] }; }
       });
       document.getElementById('kamera').hidden = false;
+      window.PickrLampa.kameraStart();
       await window.PickrLampa.satt(true);
     });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === true), 'auto-lampa startar timer när kameran är aktiv');
     assert(await page.locator('[data-akt="ficklampa"]').evaluate((el) => el.classList.contains('pa')), 'auto-lampa markerar Lampa');
     await page.evaluate(() => {
       const knapp = document.querySelector('[data-akt="ficklampa"]');
@@ -556,8 +590,10 @@ async function bottenKnappar(page) {
       document.getElementById('kamera').hidden = true;
       const video = document.getElementById('video');
       video.srcObject = null;
+      window.PickrLampa.kameraStop();
       await window.PickrLampa.aterstall();
     });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa stoppar timer när kameran stängs');
     await page.waitForTimeout(500);
     await page.evaluate(() => {
       const video = document.getElementById('video');
@@ -571,6 +607,7 @@ async function bottenKnappar(page) {
         get() { return { getVideoTracks: () => [track] }; }
       });
       document.getElementById('kamera').hidden = false;
+      window.PickrLampa.kameraStart();
     });
     await page.waitForTimeout(500);
     await page.evaluate(() => {
@@ -594,6 +631,31 @@ async function bottenKnappar(page) {
       await window.PickrLampa.satt(true);
     });
     assert(await page.evaluate(() => window.PickrLampa.felTill() > Date.now()), 'misslyckad ficklampa backar undan');
+    await page.evaluate(() => {
+      window.PickrLampa.kameraStop();
+      const video = document.getElementById('video');
+      const track = {
+        applyConstraints: async () => {},
+        getCapabilities: () => ({ torch: true }),
+        stop() {}
+      };
+      Object.defineProperty(video, 'srcObject', {
+        configurable: true,
+        get() { return { getVideoTracks: () => [track] }; }
+      });
+      document.getElementById('kamera').hidden = false;
+      window.PickrTorchAuto.lumaFranVideo = () => 10;
+      window.PickrLampa.kameraStart();
+    });
+    await page.waitForTimeout(3200);
+    assert(await page.evaluate(() => window.PickrLampa.arPa() === true), 'auto-lampa tänder när kameran är aktiv och det är mörkt');
+    await page.evaluate(() => {
+      document.getElementById('kamera').hidden = true;
+      document.getElementById('video').srcObject = null;
+      window.PickrLampa.kameraStop();
+    });
+    assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa lämnar ingen idle-timer efter kamerastopp');
+    assert(await page.evaluate(() => window.PickrLampa.arPa() === false), 'auto-lampa släcks när kameran stoppas');
     assert(pageErrors.length === 0, 'inga uncaught pageerror under UI-körningen' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
   } catch (err) {
     failed += 1;
