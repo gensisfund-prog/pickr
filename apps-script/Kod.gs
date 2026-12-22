@@ -1754,15 +1754,12 @@ function tidTillMs(v) {
   var s = lasText(v);
   if (!s) return 0;
   if (/^\d{12,}$/.test(s)) return Number(s);
-  if (s.indexOf('T') !== -1 || /Z$|[+-]\d{2}:\d{2}$/.test(s)) {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(s)) {
     var iso = Date.parse(s);
-    if (!isNaN(iso)) return iso;
+    return isNaN(iso) ? 0 : iso;
   }
-  var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s);
-  if (!m) {
-    var fallback = Date.parse(s);
-    return isNaN(fallback) ? 0 : fallback;
-  }
+  var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(s);
+  if (!m) return 0;
   var stamp = m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5] + ':' + m[6];
   var utc = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + 'Z');
   if (isNaN(utc)) return 0;
@@ -1771,12 +1768,13 @@ function tidTillMs(v) {
     var cand = utc - off * 3600000;
     if (tidNu(new Date(cand)) === stamp) return cand;
   }
-  return utc;
+  return 0;
 }
 
 function inomSenasteTimmen(v, grans) {
   var ms = tidTillMs(v);
-  return ms > 0 && ms >= grans;
+  var nu = Date.now();
+  return ms > 0 && ms >= grans && ms <= nu + 60000;
 }
 
 function raderaRaderBakifran(blad, radnummer) {
@@ -1809,14 +1807,33 @@ function goraRensaSenasteTimmen(data) {
   if (plockstatus) {
     var plockBlad = hamtaPlockBlad(ss);
     var plockRader = lasRader(plockBlad, KOLUMNER_PLOCK);
+    var aterstalldaOrder = {};
     for (var p = 0; p < plockRader.length; p++) {
       if (!inomSenasteTimmen(plockRader[p].plockad_iso, grans)) continue;
+      aterstalldaOrder[lasText(plockRader[p].ordernr)] = true;
       plockRader[p].plockad_av = '';
       plockRader[p].plockad_tid = '';
       plockRader[p].plockad_iso = '';
       rakning.plockstatus += 1;
     }
     if (rakning.plockstatus) skrivPlocklage(plockBlad, plockRader);
+
+    var aterstallBlad = hamtaFackBlad(ss);
+    var aterstallLager = lasRader(aterstallBlad, KOLUMNER_FACK);
+    var foreAterstall = aterstallLager.map(function (r) {
+      return { status: r.status, uttagen_tid: r.uttagen_tid };
+    });
+    var aterstalld = false;
+    for (var a = 0; a < aterstallLager.length; a++) {
+      var fackRad = aterstallLager[a];
+      if (lasText(fackRad.status) !== 'plockad') continue;
+      if (!aterstalldaOrder[lasText(fackRad.ordernr)]) continue;
+      if (!inomSenasteTimmen(fackRad.uttagen_tid, grans)) continue;
+      fackRad.status = 'i fack';
+      fackRad.uttagen_tid = '';
+      aterstalld = true;
+    }
+    if (aterstalld) skrivAndradeFack(aterstallBlad, foreAterstall, aterstallLager);
   }
 
   if (fack) {
@@ -1824,7 +1841,7 @@ function goraRensaSenasteTimmen(data) {
     var fackRader = lasRader(fackBlad, KOLUMNER_FACK);
     var fackBort = [];
     for (var f = 0; f < fackRader.length; f++) {
-      if (inomSenasteTimmen(fackRader[f].tid, grans) || inomSenasteTimmen(fackRader[f].uttagen_tid, grans)) {
+      if (inomSenasteTimmen(fackRader[f].tid, grans)) {
         fackBort.push(fackRader[f].radnummer);
       }
     }
