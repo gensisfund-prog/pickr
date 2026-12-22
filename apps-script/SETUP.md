@@ -11,7 +11,7 @@ Publicera inte det här förrän ägaren säger till. Live är fortfarande `fack
 
 ## Vad som kräver kod
 
-`plockaOrder` och `angraPlock` kräver inloggning. `sparaPlocklista` kräver admin. `sokHistorik` kräver inloggning. Läsning, skanning och inventering fungerar utan kod.
+`plockaOrder` och `angraPlock` kräver inloggning. `sparaPlocklista`, `nyKodAnvandare`, `bytNamnAdmin` och `arkiveraPlocklogg` kräver admin. `sokHistorik` kräver inloggning och söker även i `Plocklogg_ÅÅÅÅ`. Läsning, skanning och inventering fungerar utan kod. Inventering lägger inte tillbaka en redan plockad skiva.
 
 Vid plock och ångra skriver servern kontots namn. Personliga konton har låst namn. Gemensamma konton kan byta namn. Admin väljer typ när kontot skapas.
 

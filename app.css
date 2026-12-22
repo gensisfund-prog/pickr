@@ -1304,13 +1304,18 @@ body.auth-last #flash { visibility: hidden; }
 .auth-lista { display: flex; flex-direction: column; gap: 8px; }
 .auth-anvandare {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   padding: 12px;
   border: 2px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
+}
+.auth-anvandare-knappar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .auth-anvandare .pappers { width: auto; min-width: 120px; font-size: 16px; }
 .auth-visad-kod {

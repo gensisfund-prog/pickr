@@ -42,5 +42,15 @@ const av = skapa();
 assert(av.prova(10, 0, { aktiv: false }) == null, 'avstängd inställning tänder aldrig');
 assert(av.prova(10, 5000, { aktiv: false }) == null, 'avstängd inställning förblir av');
 
+const omstart = skapa();
+omstart.prova(20, 0, { aktiv: true });
+assert(omstart.prova(20, 1800, { aktiv: true }) === 'on', 'mörker tänder före omstart');
+omstart.bekrafta('on', 1800);
+omstart.pausaManuell();
+omstart.nyKamerasession();
+assert(omstart.arManuell() === false && omstart.arAutoPa() === false, 'ny kamerasession nollställer manuell paus och auto-läge');
+assert(omstart.prova(20, 6000, { aktiv: true }) == null, 'efter omstart krävs ny mörkerperiod');
+assert(omstart.prova(20, 7800, { aktiv: true }) === 'on', 'efter omstart kan lampan tändas igen');
+
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

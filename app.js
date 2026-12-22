@@ -1,3 +1,813 @@
+(function () {
+  var SESSION_KEY = 'pickr-session-v1';
+  var overlay = null;
+  var kod = '';
+  var fel = '';
+  var vy = 'klar';
+  var adminLista = [];
+  var visadKod = '';
+  var upptagen = false;
+  var renameId = '';
+  var historikOffset = 0;
+  var historikQ = '';
+  var KRAVER_SESSION = {
+    plockaOrder: true,
+    angraPlock: true,
+    session: true,
+    logout: true,
+    bytNamn: true,
+    listaAnvandare: true,
+    skapaAnvandare: true,
+    sattAnvandareStatus: true,
+    sparaPlocklista: true,
+    sokHistorik: true,
+    nyKodAnvandare: true,
+    bytNamnAdmin: true,
+    arkiveraPlocklogg: true
+  };
+  var VANTAR_KEY = 'pickr-login-vanta';
+  var DEVICE_KEY = 'pickr-device-id';
+  var AUTO_LAMPA_KEY = 'pickr-auto-lampa';
+  var vantanTill = 0;
+  var vantanTimer = 0;
+  var torchAuto = null;
+  var torchTimer = 0;
+  var kameraVarIgång = false;
+  var torchFelN = 0;
+  var torchFelTill = 0;
+  var lampaPa = false;
+  var startad = false;
+
+  function testlage() {
+    try {
+      if (localStorage.getItem('fack-mock') === '1') return true;
+      var url = localStorage.getItem('fack-script-url')
+        || (window.FACK_CONFIG && window.FACK_CONFIG.scriptUrl)
+        || '';
+      return !String(url || '').trim();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function scriptUrl() {
+    return String(
+      localStorage.getItem('fack-script-url')
+      || (window.FACK_CONFIG && window.FACK_CONFIG.scriptUrl)
+      || ''
+    ).trim();
+  }
+
+  function lasSession() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(SESSION_KEY) || '');
+      if (!raw || !raw.token || !raw.expires) return null;
+      if (Date.now() >= Number(raw.expires)) {
+        localStorage.removeItem(SESSION_KEY);
+        return null;
+      }
+      return raw;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function sparaSession(data) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      token: data.token,
+      expires: data.expires,
+      anvandare: data.anvandare
+    }));
+    if (data.anvandare && data.anvandare.namn) {
+      localStorage.setItem('fack-operator', data.anvandare.namn);
+    }
+  }
+
+  function rensaSession() {
+    localStorage.removeItem(SESSION_KEY);
+  }
+
+  function arBackend(url) {
+    var u = String(url || '');
+    var cfg = scriptUrl();
+    return (cfg && u.indexOf(cfg) === 0)
+      || u.indexOf('script.google.com') !== -1
+      || u.indexOf('googleusercontent.com') !== -1;
+  }
+
+  function jsonSvar(obj) {
+    return new Response(JSON.stringify(obj), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  function visaInventeringsvarning(lista) {
+    if (!lista || !lista.length) return;
+    var flash = document.getElementById('flash');
+    if (!flash) return;
+    flash.className = 'flash-fel';
+    flash.hidden = false;
+    flash.replaceChildren();
+    var rubrik = document.createElement('p');
+    rubrik.className = 'flash-rubrik';
+    rubrik.textContent = 'Redan plockade';
+    var id = document.createElement('p');
+    id.className = 'flash-id';
+    id.textContent = lista.length + ' skiva' + (lista.length === 1 ? '' : 'or') + ' lämnades orörda.';
+    flash.append(rubrik, id);
+    setTimeout(function () { flash.hidden = true; }, 2200);
+  }
+
+  var originalFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (testlage() || !arBackend(url)) return originalFetch(input, init);
+    var opts = init ? Object.assign({}, init) : {};
+    var data = {};
+    if (typeof opts.body === 'string' && opts.body) {
+      try { data = JSON.parse(opts.body); } catch (e) { data = {}; }
+    }
+    var session = lasSession();
+    if (data.action && data.action !== 'login' && session) {
+      data.token = session.token;
+      opts.body = JSON.stringify(data);
+    }
+    if (KRAVER_SESSION[data.action] && !session) {
+      visaLogin(data.action === 'sparaPlocklista' ? 'Logga in som admin för att spara listan.' : 'Logga in igen.');
+      return Promise.resolve(jsonSvar({ ok: false, code: 'auth', message: 'Logga in igen.' }));
+    }
+    if ((data.action === 'sparaPlocklista' || data.action === 'nyKodAnvandare' || data.action === 'bytNamnAdmin' || data.action === 'arkiveraPlocklogg' || data.action === 'listaAnvandare' || data.action === 'skapaAnvandare' || data.action === 'sattAnvandareStatus') && (!session || !session.anvandare || session.anvandare.roll !== 'admin')) {
+      visaLogin('Logga in som admin.');
+      return Promise.resolve(jsonSvar({ ok: false, code: 'admin', message: 'Bara admin kan göra det.' }));
+    }
+    return originalFetch(input, opts).then(function (res) {
+      return res.clone().text().then(function (text) {
+        try {
+          var svar = JSON.parse(text);
+          if (svar && svar.code === 'auth' && KRAVER_SESSION[data.action]) {
+            rensaSession();
+            visaLogin(svar.message || 'Logga in igen.');
+          }
+          if (data.action === 'sparaInventering' && svar && svar.redanPlockade && svar.redanPlockade.length) {
+            visaInventeringsvarning(svar.redanPlockade);
+          }
+        } catch (e) {}
+        return res;
+      });
+    });
+  };
+
+  function deviceId() {
+    var id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  }
+
+  function api(payload) {
+    var session = lasSession();
+    if (payload.action === 'login') payload.deviceId = deviceId();
+    if (payload.action !== 'login' && session) payload.token = session.token;
+    return originalFetch(scriptUrl(), {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    }).then(function (res) { return res.text(); }).then(function (text) {
+      var trimmed = String(text || '').trim();
+      if (!trimmed || trimmed.charAt(0) === '<') throw new Error('Webbappen svarade inte med data.');
+      return JSON.parse(trimmed);
+    });
+  }
+
+  function saker(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function knappsats() {
+    var rader = ['123', '456', '789'];
+    var html = '<div class="knappsats auth-knappar">';
+    for (var i = 0; i < rader.length; i++) {
+      for (var j = 0; j < 3; j++) {
+        html += '<button type="button" class="tangent" data-auth="siffra" data-siffra="' + rader[i][j] + '">' + rader[i][j] + '</button>';
+      }
+    }
+    html += '<button type="button" class="tangent" data-auth="radera">Sudda</button>';
+    html += '<button type="button" class="tangent" data-auth="siffra" data-siffra="0">0</button>';
+    html += '<button type="button" class="tangent" data-auth="login">OK</button>';
+    return html + '</div>';
+  }
+
+  function rita() {
+    if (!overlay) return;
+    var session = lasSession();
+    if (vy === 'admin' && session && session.anvandare && session.anvandare.roll === 'admin') {
+      overlay.innerHTML = adminHtml(session);
+      overlay.hidden = false;
+      document.body.classList.add('auth-last');
+      return;
+    }
+    if (vy !== 'login') {
+      overlay.hidden = true;
+      overlay.innerHTML = '';
+      document.body.classList.remove('auth-last');
+      return;
+    }
+    overlay.hidden = false;
+    document.body.classList.add('auth-last');
+    overlay.innerHTML = '<section class="skarm auth-skarm">'
+      + '<div class="topp"><button type="button" class="tillbaka" data-auth="stang-login">Tillbaka</button></div>'
+      + '<p class="ogat">Pickr</p>'
+      + '<h1>Logga in</h1>'
+      + '<p class="led">Skriv din 6-siffriga kod. Koden hör till dig, inte till telefonen.</p>'
+      + '<p class="auth-kod" id="auth-kod">' + saker(kod.replace(/./g, '•')) + (kod.length < 6 ? '<span class="auth-kod-tom">' + '·'.repeat(6 - kod.length) + '</span>' : '') + '</p>'
+      + (fel ? '<p class="fel">' + saker(fel) + '</p>' : '')
+      + (vantanKvar() ? '<p class="led" id="auth-vanta">Vänta ' + vantanKvar() + ' s</p>' : '')
+      + knappsats()
+      + '</section>';
+    var ok = overlay.querySelector('[data-auth="login"]');
+    if (ok && vantanKvar()) ok.disabled = true;
+  }
+
+  function vantanKvar() {
+    var kvar = Math.ceil((vantanTill - Date.now()) / 1000);
+    return kvar > 0 ? kvar : 0;
+  }
+
+  function startaVantan(sek) {
+    vantanTill = Date.now() + Math.max(1, Number(sek) || 1) * 1000;
+    localStorage.setItem(VANTAR_KEY, String(vantanTill));
+    clearInterval(vantanTimer);
+    vantanTimer = setInterval(function () {
+      if (!vantanKvar()) {
+        clearInterval(vantanTimer);
+        vantanTill = 0;
+        localStorage.removeItem(VANTAR_KEY);
+      }
+      if (vy === 'login') rita();
+    }, 250);
+  }
+
+  function adminHtml(session) {
+    var rader = (adminLista || []).map(function (a) {
+      var aktiv = a.status !== 'inaktiv';
+      var namnRad = renameId === a.id
+        ? '<label class="falt">Nytt namn<input id="auth-byt-namn" maxlength="40" autocomplete="off" value="' + saker(a.namn) + '"></label><button type="button" class="pappers" data-auth="spara-namn" data-id="' + saker(a.id) + '">Spara namn</button>'
+        : '';
+      return '<article class="auth-anvandare">'
+        + '<div><strong>' + saker(a.namn) + '</strong><p class="led">' + saker(a.roll === 'admin' ? 'Admin' : 'Användare') + ' · ' + saker(a.typ === 'gemensam' ? 'Gemensamt' : 'Personligt') + ' · ' + (aktiv ? 'Aktiv' : 'Avstängd') + '</p>' + namnRad + '</div>'
+        + '<div class="auth-anvandare-knappar">'
+        + '<button type="button" class="pappers" data-auth="ny-kod" data-id="' + saker(a.id) + '">Ny kod</button>'
+        + '<button type="button" class="pappers" data-auth="byt-namn" data-id="' + saker(a.id) + '">Byt namn</button>'
+        + '<button type="button" class="pappers" data-auth="status" data-id="' + saker(a.id) + '" data-status="' + (aktiv ? 'inaktiv' : 'aktiv') + '">' + (aktiv ? 'Stäng av' : 'Aktivera') + '</button>'
+        + '</div></article>';
+    }).join('');
+    return '<section class="skarm auth-skarm">'
+      + '<div class="topp"><button type="button" class="tillbaka" data-auth="stang-admin">Tillbaka</button></div>'
+      + '<h1>Användare</h1>'
+      + '<p class="led">Inloggad som ' + saker(session.anvandare.namn) + '.</p>'
+      + (visadKod ? '<p class="auth-visad-kod">Ny kod: <strong>' + saker(visadKod) + '</strong></p><p class="led">Koden visas bara nu. Lämna den till personen.</p>' : '')
+      + (fel ? '<p class="fel">' + saker(fel) + '</p>' : '')
+      + '<label class="falt">Namn<input id="auth-nytt-namn" maxlength="40" autocomplete="off"></label>'
+      + '<label class="auth-admin-val"><input id="auth-ny-admin" type="checkbox"> Admin</label>'
+      + '<label class="auth-admin-val"><input id="auth-ny-gemensam" type="checkbox"> Gemensamt konto</label>'
+      + '<p class="led">Personligt konto: namnet är låst. Gemensamt konto: den som använder det kan byta namn.</p>'
+      + '<button type="button" class="prim" data-auth="skapa">Skapa användare</button>'
+      + '<button type="button" class="pappers" data-auth="arkivera">Arkivera äldre plocklogg</button>'
+      + '<div class="auth-lista">' + (rader || '<p class="led">Inga användare.</p>') + '</div>'
+      + '</section>';
+  }
+
+  function visaLogin(meddelande) {
+    vy = 'login';
+    kod = '';
+    fel = meddelande || '';
+    visadKod = '';
+    rita();
+  }
+
+  function sakerstallOverlay() {
+    overlay = document.getElementById('auth-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'auth-overlay';
+      overlay.hidden = true;
+      document.body.appendChild(overlay);
+    }
+  }
+
+  function loggaIn() {
+    if (upptagen || kod.length !== 6 || vantanKvar()) return;
+    upptagen = true;
+    fel = '';
+    api({ action: 'login', kod: kod }).then(function (svar) {
+      upptagen = false;
+      kod = '';
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Fel kod.';
+        if (svar && svar.retryAfterSec) startaVantan(svar.retryAfterSec);
+        rita();
+        return;
+      }
+      sparaSession(svar);
+      location.reload();
+    }).catch(function (err) {
+      upptagen = false;
+      fel = err.message || 'Kunde inte logga in.';
+      rita();
+    });
+  }
+
+  function laddaAdminLista() {
+    return api({ action: 'listaAnvandare' }).then(function (lista) {
+      adminLista = (lista && lista.anvandare) || [];
+      rita();
+    });
+  }
+
+  function oppnaAdmin() {
+    var session = lasSession();
+    if (!session || !session.anvandare || session.anvandare.roll !== 'admin') {
+      visaLogin('Logga in som admin.');
+      return;
+    }
+    vy = 'admin';
+    fel = '';
+    visadKod = '';
+    renameId = '';
+    api({ action: 'listaAnvandare' }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte läsa användare.';
+        adminLista = [];
+      } else {
+        adminLista = svar.anvandare || [];
+      }
+      rita();
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function skapaAnvandare() {
+    var namnEl = document.getElementById('auth-nytt-namn');
+    var adminEl = document.getElementById('auth-ny-admin');
+    var gemensamEl = document.getElementById('auth-ny-gemensam');
+    var namn = namnEl ? String(namnEl.value || '').trim() : '';
+    if (!namn) {
+      fel = 'Skriv ett namn.';
+      rita();
+      return;
+    }
+    api({
+      action: 'skapaAnvandare',
+      namn: namn,
+      roll: adminEl && adminEl.checked ? 'admin' : 'user',
+      typ: gemensamEl && gemensamEl.checked ? 'gemensam' : 'personlig'
+    }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte skapa användaren.';
+        visadKod = '';
+        rita();
+        return;
+      }
+      visadKod = svar.kod || '';
+      fel = '';
+      return laddaAdminLista();
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function sattStatus(id, status) {
+    api({ action: 'sattAnvandareStatus', userId: id, status: status }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte ändra användaren.';
+        rita();
+        return;
+      }
+      visadKod = '';
+      fel = '';
+      return laddaAdminLista();
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function nyKod(id) {
+    api({ action: 'nyKodAnvandare', userId: id }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte skapa ny kod.';
+        visadKod = '';
+        rita();
+        return;
+      }
+      visadKod = svar.kod || '';
+      fel = '';
+      renameId = '';
+      return laddaAdminLista();
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function sparaAdminNamn(id) {
+    var falt = document.getElementById('auth-byt-namn');
+    var namn = falt ? String(falt.value || '').trim() : '';
+    api({ action: 'bytNamnAdmin', userId: id, namn: namn }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte byta namn.';
+        rita();
+        return;
+      }
+      fel = '';
+      visadKod = '';
+      renameId = '';
+      var session = lasSession();
+      if (session && session.anvandare && session.anvandare.id === id) {
+        session.anvandare = svar.anvandare;
+        sparaSession(session);
+      }
+      return laddaAdminLista();
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function arkiveraLogg() {
+    api({ action: 'arkiveraPlocklogg' }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        fel = (svar && svar.message) || 'Kunde inte arkivera.';
+        rita();
+        return;
+      }
+      fel = '';
+      visadKod = '';
+      rita();
+      alert('Arkiverade ' + (svar.arkiverade || 0) + ' rader.');
+    }).catch(function (err) {
+      fel = err.message;
+      rita();
+    });
+  }
+
+  function bytNamnFranAppen(ev) {
+    var knapp = ev.target.closest('[data-akt="spara-operator"]');
+    if (!knapp || testlage()) return;
+    var session = lasSession();
+    if (!session) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!session.anvandare || session.anvandare.typ !== 'gemensam') {
+      alert('Namnet på ett personligt konto kan bara admin ändra.');
+      return;
+    }
+    var falt = document.getElementById('operator-namn');
+    var namn = falt ? String(falt.value || '').trim() : '';
+    if (!namn) return;
+    api({ action: 'bytNamn', namn: namn }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        alert((svar && svar.message) || 'Kunde inte spara namnet.');
+        return;
+      }
+      session.anvandare = svar.anvandare;
+      sparaSession(session);
+      localStorage.setItem('fack-operator', svar.anvandare.namn);
+      location.reload();
+    }).catch(function (err) {
+      alert(err.message || 'Kunde inte spara namnet.');
+    });
+  }
+
+  function kravLoginForPlock(ev) {
+    var knapp = ev.target.closest('[data-akt="plocka"], [data-akt="plocka-ja"], [data-akt="angra"], [data-akt="angra-ja"]');
+    if (!knapp || testlage() || lasSession()) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    visaLogin('Logga in för att markera plockad.');
+  }
+
+  function fyllMeny() {
+    if (testlage()) return;
+    var session = lasSession();
+    var meny = document.getElementById('meny-sheet');
+    if (!meny) return;
+    if (!session && !meny.querySelector('[data-auth="login-oppna"]')) {
+      var login = document.createElement('button');
+      login.type = 'button';
+      login.className = 'pappers';
+      login.setAttribute('data-auth', 'login-oppna');
+      login.textContent = 'Logga in';
+      meny.insertBefore(login, meny.lastElementChild);
+    }
+    if (session && !meny.querySelector('[data-auth="byt-person"]')) {
+      var byt = document.createElement('button');
+      byt.type = 'button';
+      byt.className = 'pappers';
+      byt.setAttribute('data-auth', 'byt-person');
+      byt.textContent = 'Byt person';
+      meny.insertBefore(byt, meny.lastElementChild);
+    }
+    if (session && session.anvandare && session.anvandare.roll === 'admin' && !meny.querySelector('[data-auth="admin"]')) {
+      var admin = document.createElement('button');
+      admin.type = 'button';
+      admin.className = 'pappers';
+      admin.setAttribute('data-auth', 'admin');
+      admin.textContent = 'Användare';
+      meny.insertBefore(admin, meny.lastElementChild);
+    }
+    var pill = document.querySelector('.operator-pill');
+    if (pill && session && session.anvandare && session.anvandare.namn && pill.textContent !== session.anvandare.namn) {
+      pill.textContent = session.anvandare.namn;
+    }
+    synkaLampaKnapp();
+  }
+
+  function efterRita() {
+    fyllMeny();
+    fyllSok();
+    fyllInstallningar();
+  }
+
+  function kopplaRita() {
+    var app = document.getElementById('app');
+    if (!app || app.getAttribute('data-pickr-rita') === '1') return;
+    var beskrivning = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(app, 'innerHTML', {
+      configurable: true,
+      get: function () { return beskrivning.get.call(this); },
+      set: function (varde) {
+        beskrivning.set.call(this, varde);
+        efterRita();
+      }
+    });
+    app.setAttribute('data-pickr-rita', '1');
+  }
+
+  function start() {
+    if (startad) return;
+    startad = true;
+    kopplaRita();
+    if (testlage()) return;
+    sakerstallOverlay();
+    var session = lasSession();
+    if (session) {
+      api({ action: 'session' }).then(function (svar) {
+        if (!svar || !svar.ok) {
+          rensaSession();
+          return;
+        }
+        session.expires = svar.expires;
+        session.anvandare = svar.anvandare;
+        sparaSession(session);
+        efterRita();
+      }).catch(function () {});
+    }
+    document.addEventListener('click', function (ev) {
+      var authKnapp = ev.target.closest('[data-auth]');
+      if (authKnapp) {
+        var akt = authKnapp.getAttribute('data-auth');
+        if (akt === 'siffra' && kod.length < 6) { kod += authKnapp.getAttribute('data-siffra'); fel = ''; rita(); }
+        else if (akt === 'radera') { kod = kod.slice(0, -1); rita(); }
+        else if (akt === 'login') loggaIn();
+        else if (akt === 'login-oppna') visaLogin('');
+        else if (akt === 'stang-login') { vy = 'klar'; fel = ''; rita(); }
+        else if (akt === 'admin') oppnaAdmin();
+        else if (akt === 'stang-admin') { vy = 'klar'; visadKod = ''; fel = ''; renameId = ''; rita(); }
+        else if (akt === 'skapa') skapaAnvandare();
+        else if (akt === 'status') sattStatus(authKnapp.getAttribute('data-id'), authKnapp.getAttribute('data-status'));
+        else if (akt === 'ny-kod') nyKod(authKnapp.getAttribute('data-id'));
+        else if (akt === 'byt-namn') { renameId = authKnapp.getAttribute('data-id'); rita(); }
+        else if (akt === 'spara-namn') sparaAdminNamn(authKnapp.getAttribute('data-id'));
+        else if (akt === 'arkivera') arkiveraLogg();
+        else if (akt === 'byt-person') {
+          var s = lasSession();
+          if (s && s.token) api({ action: 'logout', token: s.token }).catch(function () {});
+          rensaSession();
+          visaLogin('');
+        }
+        else if (akt === 'sok-historik') sokHistorikFranVy(false);
+        else if (akt === 'sok-historik-fler') sokHistorikFranVy(true);
+        else if (akt === 'auto-lampa') vaxlaAutoLampa();
+        return;
+      }
+      kravLoginForPlock(ev);
+      kravAdminForLista(ev);
+      bytNamnFranAppen(ev);
+      hanteraLampaKlick(ev);
+    }, true);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && ev.target && ev.target.id === 'historik-q') {
+        ev.preventDefault();
+        sokHistorikFranVy(false);
+      }
+    });
+    startaTorch();
+    var sparadVanta = Number(localStorage.getItem(VANTAR_KEY) || 0);
+    if (sparadVanta > Date.now()) startaVantan(Math.ceil((sparadVanta - Date.now()) / 1000));
+    efterRita();
+  }
+
+  function arAdmin() {
+    var session = lasSession();
+    return !!(session && session.anvandare && session.anvandare.roll === 'admin');
+  }
+
+  function kravAdminForLista(ev) {
+    var knapp = ev.target.closest('[data-akt="plock-ny"], [data-akt="plock-anvand"], [data-akt="plock-fil"], [data-akt="plock-bild"], [data-akt="plock-las"]');
+    if (!knapp || testlage() || arAdmin()) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    visaLogin('Logga in som admin för att ändra plocklistan.');
+  }
+
+  function fyllSok() {
+    var app = document.getElementById('app');
+    if (!app || app.querySelector('#sok-siffror') == null || app.querySelector('#plock-historik')) return;
+    var sektion = app.querySelector('section.skarm');
+    if (!sektion) return;
+    var box = document.createElement('div');
+    box.id = 'plock-historik';
+    box.className = 'plock-historik';
+    if (!lasSession()) {
+      box.innerHTML = '<p class="led">Logga in för att söka plockhistorik.</p><button type="button" class="pappers" data-auth="login-oppna">Logga in</button>';
+    } else {
+      box.innerHTML = '<h2>Plockhistorik</h2><label class="falt">Ordernummer eller namn<input id="historik-q" autocomplete="off"></label><button type="button" class="pappers" data-auth="sok-historik">Sök historik</button><div id="historik-svar"></div>';
+    }
+    sektion.appendChild(box);
+  }
+
+  function ritaHistorik(ut, rader, fler) {
+    if (!rader.length) {
+      ut.innerHTML = '<p>Ingen historik.</p>';
+      return;
+    }
+    ut.innerHTML = rader.map(function (r) {
+      return '<article class="order"><h2>' + saker(r.ordernr) + '</h2><p>' + saker(r.handelse) + ' · ' + saker(r.operator) + '</p><p class="led">' + saker(r.tid) + (r.fack ? ' · ' + saker(r.fack) : '') + '</p></article>';
+    }).join('') + (fler ? '<button type="button" class="pappers" data-auth="sok-historik-fler">Visa fler</button>' : '');
+  }
+
+  function sokHistorikFranVy(fler) {
+    var falt = document.getElementById('historik-q');
+    var ut = document.getElementById('historik-svar');
+    var q = falt ? String(falt.value || '').trim() : '';
+    if (!q || !ut) return;
+    if (!fler || q !== historikQ) {
+      historikOffset = 0;
+      historikQ = q;
+    }
+    api({ action: 'sokHistorik', q: q, limit: 50, offset: historikOffset, inklArkiv: true }).then(function (svar) {
+      if (!svar || !svar.ok) {
+        ut.innerHTML = '<p class="fel">' + saker((svar && svar.message) || 'Kunde inte söka.') + '</p>';
+        return;
+      }
+      var rader = svar.traffar || [];
+      if (fler && historikOffset > 0) {
+        var gamla = ut.querySelectorAll('article.order');
+        var html = '';
+        for (var i = 0; i < gamla.length; i++) html += gamla[i].outerHTML;
+        ut.innerHTML = html;
+        ritaHistorik(ut, [], false);
+        ut.innerHTML = html + rader.map(function (r) {
+          return '<article class="order"><h2>' + saker(r.ordernr) + '</h2><p>' + saker(r.handelse) + ' · ' + saker(r.operator) + '</p><p class="led">' + saker(r.tid) + (r.fack ? ' · ' + saker(r.fack) : '') + '</p></article>';
+        }).join('') + (svar.fler ? '<button type="button" class="pappers" data-auth="sok-historik-fler">Visa fler</button>' : '');
+      } else {
+        ritaHistorik(ut, rader, !!svar.fler);
+      }
+      historikOffset += rader.length;
+    }).catch(function (err) {
+      ut.innerHTML = '<p class="fel">' + saker(err.message) + '</p>';
+    });
+  }
+
+  function autoLampaPa() {
+    return localStorage.getItem(AUTO_LAMPA_KEY) !== '0';
+  }
+
+  function vaxlaAutoLampa() {
+    localStorage.setItem(AUTO_LAMPA_KEY, autoLampaPa() ? '0' : '1');
+    fyllInstallningar(true);
+  }
+
+  function fyllInstallningar(tvinga) {
+    var svar = document.getElementById('installningar-svar');
+    if (!svar) return;
+    var bef = document.getElementById('auto-lampa-val');
+    if (bef && !tvinga) return;
+    if (bef) bef.remove();
+    var rad = document.createElement('label');
+    rad.id = 'auto-lampa-val';
+    rad.className = 'auth-admin-val';
+    rad.innerHTML = '<input type="checkbox" data-auth="auto-lampa"' + (autoLampaPa() ? ' checked' : '') + '> Automatisk ficklampa vid mörker';
+    svar.parentNode.insertBefore(rad, svar);
+  }
+
+  function kameraIgång() {
+    var kamera = document.getElementById('kamera');
+    var video = document.getElementById('video');
+    return !!(kamera && !kamera.hidden && video && video.srcObject);
+  }
+
+  function ficklampaSpar() {
+    var video = document.getElementById('video');
+    var track = video && video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
+    if (!track) return null;
+    try {
+      var caps = track.getCapabilities ? track.getCapabilities() : null;
+      if (!caps || !caps.torch) return null;
+    } catch (e) {
+      return null;
+    }
+    return track;
+  }
+
+  function synkaLampaKnapp() {
+    var knapp = document.querySelector('[data-akt="ficklampa"]');
+    if (!knapp) return;
+    if (lampaPa && !knapp.classList.contains('pa')) knapp.classList.add('pa');
+    if (!lampaPa && knapp.classList.contains('pa')) knapp.classList.remove('pa');
+  }
+
+  function nollstallLampa() {
+    lampaPa = false;
+    torchFelN = 0;
+    torchFelTill = 0;
+    if (torchAuto) torchAuto.nyKamerasession();
+    synkaLampaKnapp();
+  }
+
+  function sattFicklampa(pa) {
+    var track = ficklampaSpar();
+    if (!track || !track.applyConstraints) return Promise.resolve(false);
+    return track.applyConstraints({ advanced: [{ torch: !!pa }] }).then(function () {
+      lampaPa = !!pa;
+      torchFelN = 0;
+      torchFelTill = 0;
+      synkaLampaKnapp();
+      return true;
+    }).catch(function () {
+      torchFelN += 1;
+      torchFelTill = Date.now() + Math.min(30000, 450 * Math.pow(2, torchFelN));
+      return false;
+    });
+  }
+
+  function hanteraLampaKlick(ev) {
+    var knapp = ev.target.closest('[data-akt="ficklampa"]');
+    if (!knapp) return;
+    if (torchAuto) torchAuto.pausaManuell();
+    if (!lampaPa) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    sattFicklampa(false);
+  }
+
+  function startaTorch() {
+    if (!window.PickrTorchAuto) return;
+    torchAuto = window.PickrTorchAuto.skapa();
+    clearInterval(torchTimer);
+    torchTimer = setInterval(function () {
+      var igang = kameraIgång();
+      if (igang && !kameraVarIgång) nollstallLampa();
+      if (!igang && kameraVarIgång) {
+        if (lampaPa) sattFicklampa(false);
+        nollstallLampa();
+      }
+      kameraVarIgång = igang;
+      if (!igang || !autoLampaPa() || !ficklampaSpar()) return;
+      if (Date.now() < torchFelTill) return;
+      var luma = window.PickrTorchAuto.lumaFranVideo(document.getElementById('video'));
+      if (luma == null) return;
+      var beslut = torchAuto.prova(luma, Date.now(), { aktiv: true });
+      if (beslut === 'on' || beslut === 'off') {
+        sattFicklampa(beslut === 'on').then(function (ok) {
+          if (ok && torchAuto) torchAuto.bekrafta(beslut, Date.now());
+        });
+      }
+    }, 450);
+  }
+
+  window.PickrLampa = {
+    arPa: function () { return lampaPa; },
+    satt: sattFicklampa,
+    aterstall: nollstallLampa,
+    felTill: function () { return torchFelTill; }
+  };
+  window.PickrEfterRita = efterRita;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+
 (()=>{var oe=function(t,e){let a=t,s=we[e],l=null,c=0,d=null,g=[],b={},y=function(S,F){c=a*4+17,l=(function(x){let T=new Array(x);for(let A=0;A<x;A+=1){T[A]=new Array(x);for(let B=0;B<x;B+=1)T[A][B]=null}return T})(c),k(0,0),k(c-7,0),k(0,c-7),U(),R(),I(S,F),a>=7&&z(S),d==null&&(d=J(a,s,g)),_(d,F)},k=function(S,F){for(let x=-1;x<=7;x+=1)if(!(S+x<=-1||c<=S+x))for(let T=-1;T<=7;T+=1)F+T<=-1||c<=F+T||(0<=x&&x<=6&&(T==0||T==6)||0<=T&&T<=6&&(x==0||x==6)||2<=x&&x<=4&&2<=T&&T<=4?l[S+x][F+T]=!0:l[S+x][F+T]=!1)},E=function(){let S=0,F=0;for(let x=0;x<8;x+=1){y(!0,x);let T=Kt.getLostPoint(b);(x==0||S>T)&&(S=T,F=x)}return F},R=function(){for(let S=8;S<c-8;S+=1)l[S][6]==null&&(l[S][6]=S%2==0);for(let S=8;S<c-8;S+=1)l[6][S]==null&&(l[6][S]=S%2==0)},U=function(){let S=Kt.getPatternPosition(a);for(let F=0;F<S.length;F+=1)for(let x=0;x<S.length;x+=1){let T=S[F],A=S[x];if(l[T][A]==null)for(let B=-2;B<=2;B+=1)for(let N=-2;N<=2;N+=1)B==-2||B==2||N==-2||N==2||B==0&&N==0?l[T+B][A+N]=!0:l[T+B][A+N]=!1}},z=function(S){let F=Kt.getBCHTypeNumber(a);for(let x=0;x<18;x+=1){let T=!S&&(F>>x&1)==1;l[Math.floor(x/3)][x%3+c-8-3]=T}for(let x=0;x<18;x+=1){let T=!S&&(F>>x&1)==1;l[x%3+c-8-3][Math.floor(x/3)]=T}},I=function(S,F){let x=s<<3|F,T=Kt.getBCHTypeInfo(x);for(let A=0;A<15;A+=1){let B=!S&&(T>>A&1)==1;A<6?l[A][8]=B:A<8?l[A+1][8]=B:l[c-15+A][8]=B}for(let A=0;A<15;A+=1){let B=!S&&(T>>A&1)==1;A<8?l[8][c-A-1]=B:A<9?l[8][15-A-1+1]=B:l[8][15-A-1]=B}l[c-8][8]=!S},_=function(S,F){let x=-1,T=c-1,A=7,B=0,N=Kt.getMaskFunction(F);for(let Z=c-1;Z>0;Z-=2)for(Z==6&&(Z-=1);;){for(let at=0;at<2;at+=1)if(l[T][Z-at]==null){let et=!1;B<S.length&&(et=(S[B]>>>A&1)==1),N(T,Z-at)&&(et=!et),l[T][Z-at]=et,A-=1,A==-1&&(B+=1,A=7)}if(T+=x,T<0||c<=T){T-=x,x=-x;break}}},tt=function(S,F){let x=0,T=0,A=0,B=new Array(F.length),N=new Array(F.length);for(let D=0;D<F.length;D+=1){let X=F[D].dataCount,ot=F[D].totalCount-X;T=Math.max(T,X),A=Math.max(A,ot),B[D]=new Array(X);for(let gt=0;gt<B[D].length;gt+=1)B[D][gt]=255&S.getBuffer()[gt+x];x+=X;let Ht=Kt.getErrorCorrectPolynomial(ot),It=$e(B[D],Ht.getLength()-1).mod(Ht);N[D]=new Array(Ht.getLength()-1);for(let gt=0;gt<N[D].length;gt+=1){let Gt=gt+It.getLength()-N[D].length;N[D][gt]=Gt>=0?It.getAt(Gt):0}}let Z=0;for(let D=0;D<F.length;D+=1)Z+=F[D].totalCount;let at=new Array(Z),et=0;for(let D=0;D<T;D+=1)for(let X=0;X<F.length;X+=1)D<B[X].length&&(at[et]=B[X][D],et+=1);for(let D=0;D<A;D+=1)for(let X=0;X<F.length;X+=1)D<N[X].length&&(at[et]=N[X][D],et+=1);return at},J=function(S,F,x){let T=Jr.getRSBlocks(S,F),A=Yr();for(let N=0;N<x.length;N+=1){let Z=x[N];A.put(Z.getMode(),4),A.put(Z.getLength(),Kt.getLengthInBits(Z.getMode(),S)),Z.write(A)}let B=0;for(let N=0;N<T.length;N+=1)B+=T[N].dataCount;if(A.getLengthInBits()>B*8)throw"code length overflow. ("+A.getLengthInBits()+">"+B*8+")";for(A.getLengthInBits()+4<=B*8&&A.put(0,4);A.getLengthInBits()%8!=0;)A.putBit(!1);for(;!(A.getLengthInBits()>=B*8||(A.put(236,8),A.getLengthInBits()>=B*8));)A.put(17,8);return tt(A,T)};b.addData=function(S,F){F=F||"Byte";let x=null;switch(F){case"Numeric":x=fl(S);break;case"Alphanumeric":x=ul(S);break;case"Byte":x=dl(S);break;case"Kanji":x=pl(S);break;default:throw"mode:"+F}g.push(x),d=null},b.isDark=function(S,F){if(S<0||c<=S||F<0||c<=F)throw S+","+F;return l[S][F]},b.getModuleCount=function(){return c},b.make=function(){if(a<1){let S=1;for(;S<40;S++){let F=Jr.getRSBlocks(S,s),x=Yr();for(let A=0;A<g.length;A++){let B=g[A];x.put(B.getMode(),4),x.put(B.getLength(),Kt.getLengthInBits(B.getMode(),S)),B.write(x)}let T=0;for(let A=0;A<F.length;A++)T+=F[A].dataCount;if(x.getLengthInBits()<=T*8)break}a=S}y(!1,E())},b.createTableTag=function(S,F){S=S||2,F=typeof F>"u"?S*4:F;let x="";x+='<table style="',x+=" border-width: 0px; border-style: none;",x+=" border-collapse: collapse;",x+=" padding: 0px; margin: "+F+"px;",x+='">',x+="<tbody>";for(let T=0;T<b.getModuleCount();T+=1){x+="<tr>";for(let A=0;A<b.getModuleCount();A+=1)x+='<td style="',x+=" border-width: 0px; border-style: none;",x+=" border-collapse: collapse;",x+=" padding: 0px; margin: 0px;",x+=" width: "+S+"px;",x+=" height: "+S+"px;",x+=" background-color: ",x+=b.isDark(T,A)?"#000000":"#ffffff",x+=";",x+='"/>';x+="</tr>"}return x+="</tbody>",x+="</table>",x},b.createSvgTag=function(S,F,x,T){let A={};typeof arguments[0]=="object"&&(A=arguments[0],S=A.cellSize,F=A.margin,x=A.alt,T=A.title),S=S||2,F=typeof F>"u"?S*4:F,x=typeof x=="string"?{text:x}:x||{},x.text=x.text||null,x.id=x.text?x.id||"qrcode-description":null,T=typeof T=="string"?{text:T}:T||{},T.text=T.text||null,T.id=T.text?T.id||"qrcode-title":null;let B=b.getModuleCount()*S+F*2,N,Z,at,et,D="",X;for(X="l"+S+",0 0,"+S+" -"+S+",0 0,-"+S+"z ",D+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',D+=A.scalable?"":' width="'+B+'px" height="'+B+'px"',D+=' viewBox="0 0 '+B+" "+B+'" ',D+=' preserveAspectRatio="xMinYMin meet"',D+=T.text||x.text?' role="img" aria-labelledby="'+it([T.id,x.id].join(" ").trim())+'"':"",D+=">",D+=T.text?'<title id="'+it(T.id)+'">'+it(T.text)+"</title>":"",D+=x.text?'<description id="'+it(x.id)+'">'+it(x.text)+"</description>":"",D+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',D+='<path d="',at=0;at<b.getModuleCount();at+=1)for(et=at*S+F,N=0;N<b.getModuleCount();N+=1)b.isDark(at,N)&&(Z=N*S+F,D+="M"+Z+","+et+X);return D+='" stroke="transparent" fill="black"/>',D+="</svg>",D},b.createDataURL=function(S,F){S=S||2,F=typeof F>"u"?S*4:F;let x=b.getModuleCount()*S+F*2,T=F,A=x-F;return vl(x,x,function(B,N){if(T<=B&&B<A&&T<=N&&N<A){let Z=Math.floor((B-T)/S),at=Math.floor((N-T)/S);return b.isDark(at,Z)?0:1}else return 1})},b.createImgTag=function(S,F,x){S=S||2,F=typeof F>"u"?S*4:F;let T=b.getModuleCount()*S+F*2,A="";return A+="<img",A+=' src="',A+=b.createDataURL(S,F),A+='"',A+=' width="',A+=T,A+='"',A+=' height="',A+=T,A+='"',x&&(A+=' alt="',A+=it(x),A+='"'),A+="/>",A};let it=function(S){let F="";for(let x=0;x<S.length;x+=1){let T=S.charAt(x);switch(T){case"<":F+="&lt;";break;case">":F+="&gt;";break;case"&":F+="&amp;";break;case'"':F+="&quot;";break;default:F+=T;break}}return F},rt=function(S){S=typeof S>"u"?2:S;let x=b.getModuleCount()*1+S*2,T=S,A=x-S,B,N,Z,at,et,D={"\u2588\u2588":"\u2588","\u2588 ":"\u2580"," \u2588":"\u2584","  ":" "},X={"\u2588\u2588":"\u2580","\u2588 ":"\u2580"," \u2588":" ","  ":" "},ot="";for(B=0;B<x;B+=2){for(Z=Math.floor((B-T)/1),at=Math.floor((B+1-T)/1),N=0;N<x;N+=1)et="\u2588",T<=N&&N<A&&T<=B&&B<A&&b.isDark(Z,Math.floor((N-T)/1))&&(et=" "),T<=N&&N<A&&T<=B+1&&B+1<A&&b.isDark(at,Math.floor((N-T)/1))?et+=" ":et+="\u2588",ot+=S<1&&B+1>=A?X[et]:D[et];ot+=`
 `}return x%2&&S>0?ot.substring(0,ot.length-x-1)+Array(x+1).join("\u2580"):ot.substring(0,ot.length-1)};return b.createASCII=function(S,F){if(S=S||1,S<2)return rt(F);S-=1,F=typeof F>"u"?S*2:F;let x=b.getModuleCount()*S+F*2,T=F,A=x-F,B,N,Z,at,et=Array(S+1).join("\u2588\u2588"),D=Array(S+1).join("  "),X="",ot="";for(B=0;B<x;B+=1){for(Z=Math.floor((B-T)/S),ot="",N=0;N<x;N+=1)at=1,T<=N&&N<A&&T<=B&&B<A&&b.isDark(Z,Math.floor((N-T)/S))&&(at=0),ot+=at?et:D;for(Z=0;Z<S;Z+=1)X+=ot+`
 `}return X.substring(0,X.length-1)},b.renderTo2dContext=function(S,F){F=F||2;let x=b.getModuleCount();for(let T=0;T<x;T++)for(let A=0;A<x;A++)S.fillStyle=b.isDark(T,A)?"black":"white",S.fillRect(A*F,T*F,F,F)},b};oe.stringToBytes=function(t){let e=[];for(let n=0;n<t.length;n+=1){let r=t.charCodeAt(n);e.push(r&255)}return e};oe.createStringToBytes=function(t,e){let n=(function(){let a=gl(t),s=function(){let d=a.read();if(d==-1)throw"eof";return d},l=0,c={};for(;;){let d=a.read();if(d==-1)break;let g=s(),b=s(),y=s(),k=String.fromCharCode(d<<8|g),E=b<<8|y;c[k]=E,l+=1}if(l!=e)throw l+" != "+e;return c})(),r=63;return function(a){let s=[];for(let l=0;l<a.length;l+=1){let c=a.charCodeAt(l);if(c<128)s.push(c);else{let d=n[a.charAt(l)];typeof d=="number"?(d&255)==d?s.push(d):(s.push(d>>>8),s.push(d&255)):s.push(r)}}return s}};var vt={MODE_NUMBER:1,MODE_ALPHA_NUM:2,MODE_8BIT_BYTE:4,MODE_KANJI:8},we={L:1,M:0,Q:3,H:2},Ut={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7},Kt=(function(){let t=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,r=21522,a={},s=function(l){let c=0;for(;l!=0;)c+=1,l>>>=1;return c};return a.getBCHTypeInfo=function(l){let c=l<<10;for(;s(c)-s(e)>=0;)c^=e<<s(c)-s(e);return(l<<10|c)^r},a.getBCHTypeNumber=function(l){let c=l<<12;for(;s(c)-s(n)>=0;)c^=n<<s(c)-s(n);return l<<12|c},a.getPatternPosition=function(l){return t[l-1]},a.getMaskFunction=function(l){switch(l){case Ut.PATTERN000:return function(c,d){return(c+d)%2==0};case Ut.PATTERN001:return function(c,d){return c%2==0};case Ut.PATTERN010:return function(c,d){return d%3==0};case Ut.PATTERN011:return function(c,d){return(c+d)%3==0};case Ut.PATTERN100:return function(c,d){return(Math.floor(c/2)+Math.floor(d/3))%2==0};case Ut.PATTERN101:return function(c,d){return c*d%2+c*d%3==0};case Ut.PATTERN110:return function(c,d){return(c*d%2+c*d%3)%2==0};case Ut.PATTERN111:return function(c,d){return(c*d%3+(c+d)%2)%2==0};default:throw"bad maskPattern:"+l}},a.getErrorCorrectPolynomial=function(l){let c=$e([1],0);for(let d=0;d<l;d+=1)c=c.multiply($e([1,zt.gexp(d)],0));return c},a.getLengthInBits=function(l,c){if(1<=c&&c<10)switch(l){case vt.MODE_NUMBER:return 10;case vt.MODE_ALPHA_NUM:return 9;case vt.MODE_8BIT_BYTE:return 8;case vt.MODE_KANJI:return 8;default:throw"mode:"+l}else if(c<27)switch(l){case vt.MODE_NUMBER:return 12;case vt.MODE_ALPHA_NUM:return 11;case vt.MODE_8BIT_BYTE:return 16;case vt.MODE_KANJI:return 10;default:throw"mode:"+l}else if(c<41)switch(l){case vt.MODE_NUMBER:return 14;case vt.MODE_ALPHA_NUM:return 13;case vt.MODE_8BIT_BYTE:return 16;case vt.MODE_KANJI:return 12;default:throw"mode:"+l}else throw"type:"+c},a.getLostPoint=function(l){let c=l.getModuleCount(),d=0;for(let y=0;y<c;y+=1)for(let k=0;k<c;k+=1){let E=0,R=l.isDark(y,k);for(let U=-1;U<=1;U+=1)if(!(y+U<0||c<=y+U))for(let z=-1;z<=1;z+=1)k+z<0||c<=k+z||U==0&&z==0||R==l.isDark(y+U,k+z)&&(E+=1);E>5&&(d+=3+E-5)}for(let y=0;y<c-1;y+=1)for(let k=0;k<c-1;k+=1){let E=0;l.isDark(y,k)&&(E+=1),l.isDark(y+1,k)&&(E+=1),l.isDark(y,k+1)&&(E+=1),l.isDark(y+1,k+1)&&(E+=1),(E==0||E==4)&&(d+=3)}for(let y=0;y<c;y+=1)for(let k=0;k<c-6;k+=1)l.isDark(y,k)&&!l.isDark(y,k+1)&&l.isDark(y,k+2)&&l.isDark(y,k+3)&&l.isDark(y,k+4)&&!l.isDark(y,k+5)&&l.isDark(y,k+6)&&(d+=40);for(let y=0;y<c;y+=1)for(let k=0;k<c-6;k+=1)l.isDark(k,y)&&!l.isDark(k+1,y)&&l.isDark(k+2,y)&&l.isDark(k+3,y)&&l.isDark(k+4,y)&&!l.isDark(k+5,y)&&l.isDark(k+6,y)&&(d+=40);let g=0;for(let y=0;y<c;y+=1)for(let k=0;k<c;k+=1)l.isDark(k,y)&&(g+=1);let b=Math.abs(100*g/c/c-50)/5;return d+=b*10,d},a})(),zt=(function(){let t=new Array(256),e=new Array(256);for(let r=0;r<8;r+=1)t[r]=1<<r;for(let r=8;r<256;r+=1)t[r]=t[r-4]^t[r-5]^t[r-6]^t[r-8];for(let r=0;r<255;r+=1)e[t[r]]=r;let n={};return n.glog=function(r){if(r<1)throw"glog("+r+")";return e[r]},n.gexp=function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]},n})(),$e=function(t,e){if(typeof t.length>"u")throw t.length+"/"+e;let n=(function(){let a=0;for(;a<t.length&&t[a]==0;)a+=1;let s=new Array(t.length-a+e);for(let l=0;l<t.length-a;l+=1)s[l]=t[l+a];return s})(),r={};return r.getAt=function(a){return n[a]},r.getLength=function(){return n.length},r.multiply=function(a){let s=new Array(r.getLength()+a.getLength()-1);for(let l=0;l<r.getLength();l+=1)for(let c=0;c<a.getLength();c+=1)s[l+c]^=zt.gexp(zt.glog(r.getAt(l))+zt.glog(a.getAt(c)));return $e(s,0)},r.mod=function(a){if(r.getLength()-a.getLength()<0)return r;let s=zt.glog(r.getAt(0))-zt.glog(a.getAt(0)),l=new Array(r.getLength());for(let c=0;c<r.getLength();c+=1)l[c]=r.getAt(c);for(let c=0;c<a.getLength();c+=1)l[c]^=zt.gexp(zt.glog(a.getAt(c))+s);return $e(l,0).mod(a)},r},Jr=(function(){let t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],e=function(a,s){let l={};return l.totalCount=a,l.dataCount=s,l},n={},r=function(a,s){switch(s){case we.L:return t[(a-1)*4+0];case we.M:return t[(a-1)*4+1];case we.Q:return t[(a-1)*4+2];case we.H:return t[(a-1)*4+3];default:return}};return n.getRSBlocks=function(a,s){let l=r(a,s);if(typeof l>"u")throw"bad rs block @ typeNumber:"+a+"/errorCorrectionLevel:"+s;let c=l.length/3,d=[];for(let g=0;g<c;g+=1){let b=l[g*3+0],y=l[g*3+1],k=l[g*3+2];for(let E=0;E<b;E+=1)d.push(e(y,k))}return d},n})(),Yr=function(){let t=[],e=0,n={};return n.getBuffer=function(){return t},n.getAt=function(r){let a=Math.floor(r/8);return(t[a]>>>7-r%8&1)==1},n.put=function(r,a){for(let s=0;s<a;s+=1)n.putBit((r>>>a-s-1&1)==1)},n.getLengthInBits=function(){return e},n.putBit=function(r){let a=Math.floor(e/8);t.length<=a&&t.push(0),r&&(t[a]|=128>>>e%8),e+=1},n},fl=function(t){let e=vt.MODE_NUMBER,n=t,r={};r.getMode=function(){return e},r.getLength=function(l){return n.length},r.write=function(l){let c=n,d=0;for(;d+2<c.length;)l.put(a(c.substring(d,d+3)),10),d+=3;d<c.length&&(c.length-d==1?l.put(a(c.substring(d,d+1)),4):c.length-d==2&&l.put(a(c.substring(d,d+2)),7))};let a=function(l){let c=0;for(let d=0;d<l.length;d+=1)c=c*10+s(l.charAt(d));return c},s=function(l){if("0"<=l&&l<="9")return l.charCodeAt(0)-48;throw"illegal char :"+l};return r},ul=function(t){let e=vt.MODE_ALPHA_NUM,n=t,r={};r.getMode=function(){return e},r.getLength=function(s){return n.length},r.write=function(s){let l=n,c=0;for(;c+1<l.length;)s.put(a(l.charAt(c))*45+a(l.charAt(c+1)),11),c+=2;c<l.length&&s.put(a(l.charAt(c)),6)};let a=function(s){if("0"<=s&&s<="9")return s.charCodeAt(0)-48;if("A"<=s&&s<="Z")return s.charCodeAt(0)-65+10;switch(s){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+s}};return r},dl=function(t){let e=vt.MODE_8BIT_BYTE,n=t,r=oe.stringToBytes(t),a={};return a.getMode=function(){return e},a.getLength=function(s){return r.length},a.write=function(s){for(let l=0;l<r.length;l+=1)s.put(r[l],8)},a},pl=function(t){let e=vt.MODE_KANJI,n=t,r=oe.stringToBytes;(function(l,c){let d=r(l);if(d.length!=2||(d[0]<<8|d[1])!=c)throw"sjis not supported."})("\u53CB",38726);let a=r(t),s={};return s.getMode=function(){return e},s.getLength=function(l){return~~(a.length/2)},s.write=function(l){let c=a,d=0;for(;d+1<c.length;){let g=(255&c[d])<<8|255&c[d+1];if(33088<=g&&g<=40956)g-=33088;else if(57408<=g&&g<=60351)g-=49472;else throw"illegal char at "+(d+1)+"/"+g;g=(g>>>8&255)*192+(g&255),l.put(g,13),d+=2}if(d<c.length)throw"illegal char at "+(d+1)},s},Qr=function(){let t=[],e={};return e.writeByte=function(n){t.push(n&255)},e.writeShort=function(n){e.writeByte(n),e.writeByte(n>>>8)},e.writeBytes=function(n,r,a){r=r||0,a=a||n.length;for(let s=0;s<a;s+=1)e.writeByte(n[s+r])},e.writeString=function(n){for(let r=0;r<n.length;r+=1)e.writeByte(n.charCodeAt(r))},e.toByteArray=function(){return t},e.toString=function(){let n="";n+="[";for(let r=0;r<t.length;r+=1)r>0&&(n+=","),n+=t[r];return n+="]",n},e},hl=function(){let t=0,e=0,n=0,r="",a={},s=function(c){r+=String.fromCharCode(l(c&63))},l=function(c){if(c<0)throw"n:"+c;if(c<26)return 65+c;if(c<52)return 97+(c-26);if(c<62)return 48+(c-52);if(c==62)return 43;if(c==63)return 47;throw"n:"+c};return a.writeByte=function(c){for(t=t<<8|c&255,e+=8,n+=1;e>=6;)s(t>>>e-6),e-=6},a.flush=function(){if(e>0&&(s(t<<6-e),t=0,e=0),n%3!=0){let c=3-n%3;for(let d=0;d<c;d+=1)r+="="}},a.toString=function(){return r},a},gl=function(t){let e=t,n=0,r=0,a=0,s={};s.read=function(){for(;a<8;){if(n>=e.length){if(a==0)return-1;throw"unexpected end of file./"+a}let d=e.charAt(n);if(n+=1,d=="=")return a=0,-1;if(d.match(/^\s$/))continue;r=r<<6|l(d.charCodeAt(0)),a+=6}let c=r>>>a-8&255;return a-=8,c};let l=function(c){if(65<=c&&c<=90)return c-65;if(97<=c&&c<=122)return c-97+26;if(48<=c&&c<=57)return c-48+52;if(c==43)return 62;if(c==47)return 63;throw"c:"+c};return s},kl=function(t,e){let n=t,r=e,a=new Array(t*e),s={};s.setPixel=function(g,b,y){a[b*n+g]=y},s.write=function(g){g.writeString("GIF87a"),g.writeShort(n),g.writeShort(r),g.writeByte(128),g.writeByte(0),g.writeByte(0),g.writeByte(0),g.writeByte(0),g.writeByte(0),g.writeByte(255),g.writeByte(255),g.writeByte(255),g.writeString(","),g.writeShort(0),g.writeShort(0),g.writeShort(n),g.writeShort(r),g.writeByte(0);let b=2,y=c(b);g.writeByte(b);let k=0;for(;y.length-k>255;)g.writeByte(255),g.writeBytes(y,k,255),k+=255;g.writeByte(y.length-k),g.writeBytes(y,k,y.length-k),g.writeByte(0),g.writeString(";")};let l=function(g){let b=g,y=0,k=0,E={};return E.write=function(R,U){if(R>>>U)throw"length over";for(;y+U>=8;)b.writeByte(255&(R<<y|k)),U-=8-y,R>>>=8-y,k=0,y=0;k=R<<y|k,y=y+U},E.flush=function(){y>0&&b.writeByte(k)},E},c=function(g){let b=1<<g,y=(1<<g)+1,k=g+1,E=d();for(let _=0;_<b;_+=1)E.add(String.fromCharCode(_));E.add(String.fromCharCode(b)),E.add(String.fromCharCode(y));let R=Qr(),U=l(R);U.write(b,k);let z=0,I=String.fromCharCode(a[z]);for(z+=1;z<a.length;){let _=String.fromCharCode(a[z]);z+=1,E.contains(I+_)?I=I+_:(U.write(E.indexOf(I),k),E.size()<4095&&(E.size()==1<<k&&(k+=1),E.add(I+_)),I=_)}return U.write(E.indexOf(I),k),U.write(y,k),U.flush(),R.toByteArray()},d=function(){let g={},b=0,y={};return y.add=function(k){if(y.contains(k))throw"dup key:"+k;g[k]=b,b+=1},y.size=function(){return b},y.indexOf=function(k){return g[k]},y.contains=function(k){return typeof g[k]<"u"},y};return s},vl=function(t,e,n){let r=kl(t,e);for(let c=0;c<e;c+=1)for(let d=0;d<t;d+=1)r.setPixel(d,c,n(d,c));let a=Qr();r.write(a);let s=hl(),l=a.toByteArray();for(let c=0;c<l.length;c+=1)s.writeByte(l[c]);return s.flush(),"data:image/gif;base64,"+s},ta=oe,Mf=oe.stringToBytes;function m(t){let e=String(t??"").trim();return e.startsWith("'")&&(e=e.slice(1).trim()),e}function xe(t){return/^\d{8}$/.test(m(t))}function Se(t){return/^\d{2,3}$/.test(m(t))}function xt(t,e){let n=m(t),r=m(e);return!xe(n)||!Se(r)?"":`${n}-${r}`}function yt(t=new Date){let e=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(t),n={};for(let r of e)n[r.type]=r.value;return`${n.year}-${n.month}-${n.day} ${n.hour}:${n.minute}:${n.second}`}function se(t){return{tid:m(t.tid),fack:m(t.fack),ordernr:m(t.ordernr),pos:m(t.pos),id:m(t.id),serienr:m(t.serienr),status:m(t.status),uttagen_tid:m(t.uttagen_tid),flagga:m(t.flagga)}}function Bt(t,e){return{ok:!1,code:t,message:e}}function ea(t){let e=String(t||""),n=/(?:^|\D)(\d{8})-(\d{2,3})(?!\d)/g,r=[],a;for(;a=n.exec(e);)r.push({ordernr:a[1],pos:a[2],id:`${a[1]}-${a[2]}`});let s=[...new Map(r.map(d=>[d.id,d])).values()];if(s.length!==1)return null;let l=s[0],c=e.replace(l.id,"");return/(?:^|\D)\d{8}(?!\d)/.test(c)?null:l}function na(t,e){if(!t||!t.length||!e)return null;let n=[];for(let s of t){let l=String(s.symbol??s.text??"");for(let c of l)n.push({symbol:c,confidence:Number(s.confidence)})}let a=n.map(s=>s.symbol).join("").indexOf(e);return a<0?null:n.slice(a,a+e.length)}function Mn(t){let e=Number(t);return Number.isFinite(e)?e:-1}function ra(t,e){return(t||[]).some(n=>m(n.text)===e&&Mn(n.confidence)>=90)}function ia(t,e){let n={saker:!1,id:"",ordernr:"",pos:"",orsak:"ingen"},r=ea(t&&t.text),a=ea(e&&e.text);if(!r||!a||r.id!==a.id)return{...n,orsak:r&&a&&r.id!==a.id?"olika":"osaker"};if(Mn(t.confidence)<70||Mn(e.confidence)<70)return{saker:!1,id:r.id,ordernr:r.ordernr,pos:r.pos,orsak:"osaker"};let s=na(t.tecken,r.id),l=na(e.tecken,r.id),c=s&&s.length===r.id.length,d=l&&l.length===r.id.length;if(c&&d){let g=aa(s,r.id.length),b=aa(l,r.id.length);return g>=90&&b>=90?{saker:!0,id:r.id,ordernr:r.ordernr,pos:r.pos,orsak:""}:{saker:!1,id:r.id,ordernr:r.ordernr,pos:r.pos,orsak:"tecken"}}return ra(t.ord,r.id)&&ra(e.ord,r.id)?{saker:!0,id:r.id,ordernr:r.ordernr,pos:r.pos,orsak:""}:{saker:!1,id:r.id,ordernr:r.ordernr,pos:r.pos,orsak:"tecken"}}function aa(t,e){if(!t||t.length!==e)return-1;let n=0;for(let r of t){if(!(r.confidence>=85))return-1;n+=r.confidence}return n/t.length}function ml(t,{serienr:e,ordernr:n,pos:r}){let a=(t||[]).filter(c=>m(c.status)==="i fack"),s=[],l=new Set;for(let c of a){let d="";if(m(c.serienr)===e?d="serienr":n&&r&&m(c.ordernr)===n&&m(c.pos)===r&&(d="id"),!d)continue;let g=`${m(c.tid)}|${m(c.serienr)}|${m(c.fack)}`;l.has(g)||(l.add(g),s.push({...se(c),orsak:d}))}return s}function yl(t){if(!t||!t.length)return"";if(t.length===1){let e=t[0];return e.orsak==="serienr"?`Serienumret ligger redan i fack ${e.fack}.`:`Positionen ${e.id} ligger redan i fack ${e.fack}.`}return t.map(e=>e.orsak==="serienr"?`Serienumret ligger redan i fack ${e.fack}.`:`Positionen ${e.id} ligger redan i fack ${e.fack}.`).join(" ")}function Bn(t,e,n){let r=m(e&&e.fack),a=m(e&&e.ordernr),s=m(e&&e.pos),l=m(e&&e.serienr);if(!r)return Bt("validering","Fack saknas.");if(r.length>200)return Bt("validering","Fack-koden \xE4r f\xF6r l\xE5ng.");let c=!a&&!s,d=c?"":xt(a,s);if(!c&&!d)return Bt("validering","Numret m\xE5ste vara 8 siffror, bindestreck och position med 2 eller 3 siffror.");if(!l)return Bt("validering","Serienummer saknas.");if(l.length>200)return Bt("validering","Serienumret \xE4r f\xF6r l\xE5ngt.");let g=(t||[]).filter(b=>m(b.status)==="i fack"&&m(b.serienr)===l);if(g.length){let b=g[0],y=m(b.fack)===r;return{ok:!1,code:y?"redan":"dubblett",message:y?`${l} ligger redan i fack ${r}.`:`Dubblett: ${l} ligger redan i fack ${m(b.fack)} \u2014 inget \xE4ndrat`,fack:m(b.fack),traffar:g.map(se)}}if(d&&!(e&&e.tvinga)){let b=ml(t,{serienr:l,ordernr:a,pos:s}).filter(y=>y.orsak==="id");if(b.length)return{ok:!1,code:"dubblett",message:yl(b),traffar:b}}return{ok:!0,rad:{tid:n,fack:r,ordernr:d?a:"",pos:d?s:"",id:d,serienr:l,status:"i fack",uttagen_tid:"",flagga:d?"":"ej-lista"}}}function oa(t,e){return t.tid===e.tid?0:t.tid<e.tid?1:-1}function Ye(t,e){let n=m(e).replace(/\s/g,""),r;if(/^\d{4}$/.test(n))r=(t||[]).filter(a=>m(a.ordernr).endsWith(n));else if(/^\d{8}$/.test(n))r=(t||[]).filter(a=>m(a.ordernr)===n);else if(/^\d{8}-\d{2,3}$/.test(n))r=(t||[]).filter(a=>m(a.id)===n);else return Bt("validering","Skriv de fyra sista siffrorna eller hela ordernumret (8 siffror).");return r=r.map(se).sort((a,s)=>{let l=a.status==="i fack"?0:1,c=s.status==="i fack"?0:1;return l!==c?l-c:oa(a,s)}),{ok:!0,traffar:r}}function le(t,e,n){let r=m(e&&e.serienr),a=m(e&&e.ordernr),s=m(e&&e.pos),l=m(e&&e.tid),c=m(e&&e.fack);if(!r&&!a&&!l)return Bt("validering","Skanna etiketten eller skriv numret.");if(a&&!xe(a))return Bt("validering","Ordernumret m\xE5ste vara exakt 8 siffror.");if(s&&!Se(s))return Bt("validering","Positionen m\xE5ste vara 2 eller 3 siffror.");let d=t||[],g=d.filter(k=>m(k.status)==="i fack"),b=g.slice();if(l&&(b=b.filter(k=>m(k.tid)===l)),c&&(l||r)&&(b=b.filter(k=>m(k.fack)===c)),r){let k=b.filter(E=>m(E.serienr)===r);k.length?b=k:a&&s?b=g.filter(E=>m(E.ordernr)===a&&m(E.pos)===s):b=[]}else!l&&a&&s?b=b.filter(k=>m(k.ordernr)===a&&m(k.pos)===s):!l&&a&&(b=b.filter(k=>m(k.ordernr)===a));if(b.length===1){let k={...se(b[0]),status:"uttagen",uttagen_tid:n};return b[0].radnummer&&(k.radnummer=b[0].radnummer),{ok:!0,rad:k}}if(b.length>1)return{ok:!1,code:"flera",message:"Flera skivor matchar. V\xE4lj en.",traffar:b.map(se)};let y=d.filter(k=>m(k.status)==="uttagen"&&(r&&m(k.serienr)===r||!r&&a&&s&&m(k.ordernr)===a&&m(k.pos)===s||!r&&!s&&a&&m(k.ordernr)===a));if(y.length){let k=y.map(se).sort(oa)[0];return{ok:!1,code:"redan",message:"Skivan \xE4r redan uttagen.",fack:k.fack,ordernr:k.ordernr,pos:k.pos,id:k.id,serienr:k.serienr,uttagen_tid:k.uttagen_tid}}return Bt("saknas","Ingen skiva i fack matchar.")}function Ln(t){try{let e=new URL(m(t));return e.protocol==="https:"&&/\/exec$/.test(e.pathname)&&(e.hostname==="script.google.com"||e.hostname.endsWith(".googleusercontent.com"))}catch{return!1}}function bl(t){return String(t||"").toLowerCase().replace(/[^a-z0-9]/g,"")}function sa(t){let e=m(t.serienr),n=m(t.ordernr),r=m(t.pos),a=m(t.id)||xt(n,r);return!e||!a?null:{serienr:e,ordernr:n,pos:r,id:a}}function la(t){let e=new Map;for(let a of t&&t.mappning||[]){let s=sa(a);s&&e.set(s.serienr,s)}for(let a of t&&t.plock||[]){let s=sa(a);s&&e.set(s.serienr,s)}let n=(t&&t.iFack||[]).filter(a=>m(a.status||"i fack")==="i fack").map(a=>({tid:m(a.tid),fack:m(a.fack),ordernr:m(a.ordernr),pos:m(a.pos),id:m(a.id),serienr:m(a.serienr),status:"i fack",uttagen_tid:"",flagga:m(a.flagga)})),r=new Set(t&&t.fack||[]);for(let a of n)a.fack&&r.add(a.fack);return{fack:"",vantarFack:!1,fackFormat:"",serieFormat:"",mappning:e,kandaFack:r,iFack:n,seddaSession:new Set,seddaIFack:new Map,hanteraSen:[],ignoreraTill:new Map,inventering:!!(t&&t.inventering),invBesokta:new Map,bananShot:!1,bananFore:""}}function wl(t){return/^bana[n]?$/i.test(m(t))}function $l(t){let e=m(t);return wl(e)?"Banan":e}function ca(t){return t?t.bananShot||t.fack==="Banan"?(t.fack=t.bananFore&&t.bananFore!=="Banan"?t.bananFore:"",t.bananShot=!1,t.bananFore="",{typ:"banan-av",fack:t.fack}):(t.bananFore=t.fack||"",t.bananShot=!0,t.fack="Banan",t.vantarFack=!1,t.kandaFack.add("Banan"),t.seddaIFack.has("Banan")||t.seddaIFack.set("Banan",new Set),{typ:"banan",fack:"Banan",fore:t.bananFore}):{typ:"tom"}}function On(t){!t||!t.bananShot||(t.fack=t.bananFore||"",t.bananShot=!1,t.bananFore="")}function jn(t,e){t.inventering&&(t.bananShot&&t.fack==="Banan"||(t.invBesokta.has(t.fack)||t.invBesokta.set(t.fack,new Set),t.invBesokta.get(t.fack).add(e)))}function Qe(t,e,n){let r=t.seddaIFack.get(e);r||(r=new Set,t.seddaIFack.set(e,r)),r.add(n)}function xl(t,e){if(!e)return{fack:"",sedda:[],rader:[]};let n=t.seddaIFack.get(e)||new Set;if(!n.size)return{fack:e,sedda:[],rader:[]};let r=[];for(let a of t.iFack)if(!(a.fack!==e||a.status!=="i fack"||!a.serienr)){if(n.has(a.serienr)){a.flagga==="saknas?"&&(a.flagga="");continue}a.flagga!=="saknas?"&&(a.flagga="saknas?",r.push(a))}return{fack:e,sedda:[...n],rader:r}}function fa(t,{text:e,format:n,nu:r,nuMs:a}){let s=$l(e);if(!s||s.length>200)return{typ:"tom"};let l=Number.isFinite(a)?a:0;if((t.ignoreraTill.get(s)||0)>l)return{typ:"tyst",orsak:"hall"};t.ignoreraTill.set(s,l+900);let c=bl(n),d=t.mappning.get(s),g;if(s==="Banan"?g="fack":d||/^\d{7}$/.test(s)?g="skiva":/^\d{1,4}$/.test(s)||t.kandaFack.has(s)||t.vantarFack?g="fack":t.fack?g="skiva":g="vantar",g==="fack"){if(t.fack===s&&!(s==="Banan"&&t.bananShot))return{typ:"tyst",orsak:"samma-fack"};let R=t.bananShot?t.bananFore:t.fack,U=R&&!t.inventering&&R!==s?xl(t,R):{fack:"",sedda:[],rader:[]};return t.bananShot=!1,t.bananFore="",t.inventering&&!t.invBesokta.has(s)&&t.invBesokta.set(s,new Set),t.fack=s,t.vantarFack=!1,t.kandaFack.add(s),c&&!t.fackFormat&&(t.fackFormat=c),t.hanteraSen=t.hanteraSen.filter(z=>z.kod!==s),t.seddaIFack.has(s)||t.seddaIFack.set(s,new Set),{typ:"fack",fack:s,lamna:R,saknas:U}}if(g==="vantar"||!t.fack)return{typ:"behover-fack",kod:s,meddelande:"Skanna facket f\xF6rst."};let b=t.iFack.find(R=>R.serienr===s&&R.status==="i fack");if(b&&b.fack===t.fack)return t.seddaSession.add(s),Qe(t,t.fack,s),jn(t,s),t.bananShot&&On(t),{typ:"redan",kod:s,fack:b.fack,meddelande:`${s} ligger redan i fack ${b.fack}.`};if(b&&b.fack!==t.fack){if(t.inventering){let R=b.fack;return b.fack=t.fack,t.seddaSession.add(s),Qe(t,t.fack,s),jn(t,s),t.bananShot&&On(t),{typ:"flyttad",rad:b,fran:R,kod:s}}return{typ:"dubblett",kod:s,fack:b.fack,meddelande:`Dubblett: ${s} ligger redan i fack ${b.fack} \u2014 inget \xE4ndrat`}}if(t.seddaSession.has(s))return{typ:"tyst",orsak:"session"};c&&!t.serieFormat&&(t.serieFormat=c),t.seddaSession.add(s),Qe(t,t.fack,s),t.hanteraSen=t.hanteraSen.filter(R=>R.kod!==s);let y=!d,k={tid:r,fack:t.fack,ordernr:d?d.ordernr:"",pos:d?d.pos:"",id:d?d.id:"",serienr:s,status:"i fack",uttagen_tid:"",flagga:y?"ej-lista":""};t.iFack.push(k),jn(t,s);let E=t.fack;return t.bananShot&&On(t),y?{typ:"sparad",rad:k,utanfor:!0,varning:`Ej p\xE5 plocklista (sparad i fack ${E})`}:{typ:"sparad",rad:k}}function _n(t,{serienr:e,ordernr:n,pos:r,fack:a,nu:s}){let l=xt(n,r),c=m(e);if(!l||!c)return null;let d={serienr:c,ordernr:m(n),pos:m(r),id:l};t.mappning.set(c,d),t.hanteraSen=t.hanteraSen.filter(k=>k.kod!==c);let g=null,b=m(a)||t.fack,y=t.iFack.find(k=>k.serienr===c&&k.status==="i fack");return y&&!y.id?(y.ordernr=d.ordernr,y.pos=d.pos,y.id=l,y.flagga="",{post:d,rad:null,uppdaterad:y}):(b&&!y&&(g={tid:s,fack:b,ordernr:d.ordernr,pos:d.pos,id:l,serienr:c,status:"i fack",uttagen_tid:"",flagga:""},t.iFack.push(g),t.seddaSession.add(c),Qe(t,b,c)),{post:d,rad:g})}function ua(t,e){let n=(t||[]).map(r=>({...r}));for(let r of e||[]){if(r.typ!=="in"||!r.rad)continue;n.some(s=>m(s.serienr)===r.rad.serienr&&m(s.status)==="i fack")||n.push(r.rad)}return n}function Sl(t){return m(t).toLowerCase().replace(/[åä]/g,"a").replace(/ö/g,"o").replace(/[\s._\-]/g,"")}var Tl=new Set(["ordernr","ordernummer","order"]),Al=new Set(["pos","position","positionsnr","posnr"]),Cl=new Set(["id","etikett","etikettid","nummer","ordernrpos"]),Il=new Set(["serienr","serienummer","serial","serie","streckkod"]);function pa(t,e){let n=[],r="",a=!1,s=String(t);for(let l=0;l<s.length;l+=1){let c=s[l];a?c==='"'?s[l+1]==='"'?(r+='"',l+=1):a=!1:r+=c:c==='"'?a=!0:c===e?(n.push(r.trim()),r=""):r+=c}return n.push(r.trim()),n}function ha(){return{ok:!1,rader:[],varningar:["Ingen text att l\xE4sa."],ofullstandiga:0}}function Fl(t){let e=[";","	",","],n="",r=0;for(let a of e){let s=t.filter(l=>pa(l,a).length>1).length;s>r&&(r=s,n=a)}return n?t.length===1?r===1?n:"":r>=Math.ceil(t.length*.6)?n:"":""}function El(t){return t.some(e=>/[A-Za-zÅÄÖåäö]{2,}/.test(e))}function Dn(t){let e=/(?:^|\D)(\d{8})-(\d{2,3})(?!\d)/.exec(m(t));return e?{ordernr:e[1],pos:e[2],id:`${e[1]}-${e[2]}`}:null}function tn(t){let e=m(t);return/^\d{8}$/.test(e)?e:""}function en(t){let e=m(t);return/^\d{2,3}$/.test(e)?e:""}function ga(t){let e=m(t);return!e||e.length<2||e.length>80||Dn(e)||tn(e)||en(e)||!/^[A-Za-z0-9][A-Za-z0-9._+/-]*$/.test(e)?"":e}function ka(t,e){for(let n of t){if(!n||n===e.id||n===e.ordernr||n===e.pos)continue;let r=ga(n);if(r)return r}return""}function Pl(t,e,n){let r=n>=0?ga(e[n]):"";return{...t,serienr:r||(e?ka(e,t):"")}}function Rn(t,e,n,r){let a=r.pos?r.id:`order:${r.ordernr}`,s={serienr:"",...r};if(n.has(a)){e.push(`Dubblett i listan: ${s.id}`);return}s.serienr&&n.has(`s:${s.serienr}`)&&e.push(`Serienumret ${s.serienr} finns p\xE5 flera rader.`),n.add(a),s.serienr&&n.add(`s:${s.serienr}`),t.push(s)}function Nn(t,e,n){let r=t.filter(a=>!a.pos).length;return{ok:t.length>0,rader:t,varningar:e,ofullstandiga:r,meta:n||{}}}function Un(t){return/^ja$/i.test(m(t))}function Kn(t){let e=m(t),n=/^(\d+)\s*(?:[×xX]\s*\d+\s*[×xX]\s*\d+\s*)?([A-Za-z])?/.exec(e);return n?n[2]?`${n[1]} ${n[2].toUpperCase()}`:n[1]:e}function Ml(t){let e=m(t),n=/(?:L[åa]da\s*\([^)]*\)\s*:|Sammanfattning l[åa]dval:)\s*(\d+)\s*(?:[×xX]\s*|\s+)(\d+)\s*(?:[×xX]\s*|\s+)(\d+)(?:\s*mm)?\s*(?:[—–-]\s*h[öo]jdklass\s*)?([A-Za-z])?/i.exec(e);if(!n)return null;let r=(n[4]||"").toUpperCase();return{lada:r?`${n[1]} \xD7 ${n[2]} \xD7 ${n[3]} ${r}`:`${n[1]} \xD7 ${n[2]} \xD7 ${n[3]}`,ladaKort:r?`${n[1]} ${r}`:n[1]}}function da(t){let e=/^(\d{8})\s+(\d{2,3})\s+(\d{7})\s+(\d{10})\s+(.+?)\s+(Ja|Nej)\s*$/i.exec(m(t));if(!e)return null;let n=e[5].trim(),r=/^(.*\S)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)$/.exec(n);return{ordernr:e[1],pos:e[2],id:`${e[1]}-${e[2]}`,serienr:e[3],beskrivning:r?r[1]:n,langd:r?r[2].replace(",","."):"",bredd:r?r[3].replace(",","."):"",vask:/^ja$/i.test(e[6])?"Ja":"Nej",lada:"",ladaKort:""}}function Bl(t){let e=[];for(let n=0;n<t.length;n+=1){let r=t[n],a=t[n+1]||"";/^\d{8}\s+\d{2,3}\s+\d{7}\s+\d{10}\s+/.test(r)&&!/\s(Ja|Nej)$/i.test(r)&&/^(Ja|Nej)$/i.test(a)&&(r=`${r} ${a}`,n+=1),e.push(r)}return e}function Ll(t){let e=Bl(t);if(!e.some(d=>da(d)))return null;let n=[],r=[],a=new Set,s={plocklistenummer:"",leveransdatum:""},l="",c=new Map;for(let d of e){let g=/Plocklistenummer\s+(\d+)/i.exec(d);g&&(s.plocklistenummer=g[1]);let b=/Leveransdatum\s+(\d{4}-\d{2}-\d{2})/i.exec(d);b&&(s.leveransdatum=b[1]);let y=/^Order\s+(\d{8})\b/i.exec(d);y&&(l=y[1]);let k=da(d);if(k){l=k.ordernr,Rn(r,n,a,k);continue}let E=Ml(d);E&&l&&c.set(l,E)}for(let d of r){let g=c.get(d.ordernr);g&&(d.lada=g.lada,d.ladaKort=g.ladaKort)}return r.length||n.push("Inga ordernummer hittades."),Nn(r,n,s)}function zn(t){let e=[],n=[],r=new Set,s=(t||[]).map(z=>(z||[]).map(I=>m(I))).filter(z=>z.some(I=>I));if(!s.length)return ha();let l=0,c=-1,d=-1,g=-1,b=-1,y=-1,k=-1,E=-1,R=-1,U=-1;El(s[0])&&(l=1,s[0].forEach((z,I)=>{let _=Sl(z).replace(/[()]/g,"");Il.has(_)&&b<0?b=I:Cl.has(_)&&g<0?g=I:Tl.has(_)&&c<0?c=I:Al.has(_)&&d<0?d=I:(_==="vask"||_==="vaska")&&y<0?y=I:(_==="lada"||_==="ladstorlek")&&k<0?k=I:(_==="beskrivning"||_==="text")&&E<0?E=I:(_==="langd"||_==="langdmm"||_.startsWith("langd"))&&R<0?R=I:(_==="bredd"||_==="breddmm"||_.startsWith("bredd"))&&U<0&&(U=I)}));for(let z=l;z<s.length;z+=1){let I=s[z],_=[];if(g>=0&&I[g]){let tt=Dn(I[g]);tt?_.push(tt):tn(I[g])&&_.push({ordernr:I[g],pos:"",id:I[g]})}else if(c>=0&&tn(I[c])){let tt=d>=0?en(I[d]):"",J=I[c];_.push(tt?{ordernr:J,pos:tt,id:`${J}-${tt}`}:{ordernr:J,pos:"",id:J})}else{let tt=[];if(I.forEach(J=>{let it=Dn(J);it&&tt.push(it)}),tt.length)_.push(...tt);else{let J="",it=-1;if(I.forEach((rt,S)=>{!J&&tn(rt)&&(J=rt,it=S)}),J){let rt="";for(let S=it+1;S<I.length;S+=1)if(en(I[S])){rt=I[S];break}if(!rt){let S=I.find((F,x)=>x!==it&&en(F));S&&(rt=S)}_.push(rt?{ordernr:J,pos:rt,id:`${J}-${rt}`}:{ordernr:J,pos:"",id:J})}else I.some(rt=>/\d/.test(rt))&&e.push(`Hoppar \xF6ver rad: ${I.filter(Boolean).join(" ")}`)}}for(let tt of _){let J=Pl(tt,I,b);y>=0&&I[y]&&(J.vask=Un(I[y])?"Ja":/^nej$/i.test(I[y])?"Nej":m(I[y])),E>=0&&I[E]&&(J.beskrivning=I[E]),R>=0&&I[R]&&(J.langd=I[R]),U>=0&&I[U]&&(J.bredd=I[U]),k>=0&&I[k]&&(J.lada=I[k],J.ladaKort=Kn(I[k])),Rn(n,e,r,J)}}return!n.length&&!e.length&&e.push("Inga ordernummer hittades."),Nn(n,e)}function Ol(t){return String(t||"").split(/\r?\n/).map(e=>{let n=m(e).match(/^(\d{8})\s+(\d{2,3})$/);return n?`${n[1]}-${n[2]}`:e}).join(`
