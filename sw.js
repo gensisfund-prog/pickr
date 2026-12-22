@@ -1,10 +1,10 @@
-const SKAL = 'fack-skal-v20';
+const SKAL = 'fack-skal-v21';
 const FILER = [
   './',
   './index.html',
-  './app.css?v=20',
-  './app.js?v=20',
-  './torch-auto.js?v=20',
+  './app.css?v=21',
+  './app.js?v=21',
+  './torch-auto.js?v=21',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
