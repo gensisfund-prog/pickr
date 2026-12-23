@@ -215,10 +215,10 @@ async function bottenKnappar(page) {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
-    assert(html.includes('app.css?v=22') && html.includes('app.js?v=22') && html.includes('torch-auto.js?v=22'), 'index använder ?v=22');
+    assert(html.includes('app.css?v=23') && html.includes('app.js?v=23') && html.includes('torch-auto.js?v=23'), 'index använder ?v=23');
     assert(!html.includes('auth.js'), 'index laddar inte separat auth.js');
     assert(!html.includes('testlage'), 'index har ingen testlägesbanner');
-    assert(sw.includes('fack-skal-v22') && sw.includes('./app.css?v=22') && sw.includes('./app.js?v=22') && sw.includes('./torch-auto.js?v=22'), 'sw precache matchar index');
+    assert(sw.includes('fack-skal-v23') && sw.includes('./app.css?v=23') && sw.includes('./app.js?v=23') && sw.includes('./torch-auto.js?v=23'), 'sw precache matchar index');
     assert(appSrc.includes('async function Yn('), 'app.js har Yn POST-hjälparen');
     assert(!appSrc.includes('MutationObserver'), 'app.js använder inte MutationObserver');
     assert(!/Testläge|Rensa testläge|Testläge på den här telefonen|Stäng av Testläge/.test(appSrc + cssSrc + html), 'inga Testläge-texter i app, css eller html');
@@ -656,6 +656,137 @@ async function bottenKnappar(page) {
     });
     assert(await page.evaluate(() => window.PickrLampa.timerAktiv() === false), 'auto-lampa lämnar ingen idle-timer efter kamerastopp');
     assert(await page.evaluate(() => window.PickrLampa.arPa() === false), 'auto-lampa släcks när kameran stoppas');
+    await page.evaluate(() => {
+      const video = document.getElementById('video');
+      if (video) {
+        Object.defineProperty(video, 'srcObject', { configurable: true, writable: true, value: null });
+      }
+      const kamera = document.getElementById('kamera');
+      if (kamera) kamera.hidden = true;
+      if (window.PickrLampa && window.PickrLampa.kameraStop) window.PickrLampa.kameraStop();
+    });
+
+    const adminLogin = post(mock.ctx, { action: 'login', kod: mock.adminKod });
+    assert(adminLogin.ok && adminLogin.token, 'admin-token för plockvy-testdata');
+    const listaSvar = post(mock.ctx, {
+      action: 'sparaPlocklista',
+      token: adminLogin.token,
+      rader: [
+        { ordernr: '50162301', pos: '10', serienr: '8111001' },
+        { ordernr: '50162301', pos: '20', serienr: '8111002' },
+        { ordernr: '50162301', pos: '30', serienr: '8111003' },
+        { ordernr: '50162302', pos: '10', serienr: '8112001' },
+        { ordernr: '50162302', pos: '20', serienr: '8112002' },
+      ],
+    });
+    assert(listaSvar.ok, 'plocklista för plockvy sparas');
+    for (const rad of [
+      { fack: '801', ordernr: '50162301', pos: '10', serienr: '8111001' },
+      { fack: '801', ordernr: '50162301', pos: '20', serienr: '8111002' },
+      { fack: '802', ordernr: '50162301', pos: '30', serienr: '8111003' },
+      { fack: '801', ordernr: '50162302', pos: '10', serienr: '8112001' },
+      { fack: '801', ordernr: '50162302', pos: '20', serienr: '8112002' },
+    ]) {
+      const inn = post(mock.ctx, { action: 'laggIn', token: adminLogin.token, ...rad });
+      assert(inn.ok, 'lägger ' + rad.serienr + ' i fack ' + rad.fack);
+    }
+
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#app h1');
+    if (await page.locator('#hem-skarm [data-auth="login-oppna"]').count()) {
+      await loggaInFranHem(page, mock.adminKod);
+    }
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    await page.click('#bottenmeny >> text=Klar');
+    await page.waitForSelector('#plock-lista .order[data-ordernr="50162301"]');
+    await page.click('#plock-lista .order[data-ordernr="50162301"] h2');
+    await page.waitForSelector('#plockorder');
+    assert(await page.locator('#plockorder').count() === 1, 'klick på klar-order öppnar plockorder');
+    assert((await page.locator('#plock-ordernr').textContent()) === '50162301', 'plockvyn visar ordernumret');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '0 av 3 avbockade', 'plockvyn startar på 0 av 3');
+    assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 801' }).count() === 1, 'plockvyn grupperar Fack 801');
+    assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 802' }).count() === 1, 'plockvyn grupperar Fack 802');
+    assert(await page.locator('.plock-rad', { hasText: 'Fack 801 · -10' }).count() === 1, 'rad visar Fack 801 · -10');
+    assert(await page.locator('.plock-rad', { hasText: 'Fack 801 · -20' }).count() === 1, 'rad visar Fack 801 · -20');
+    assert(await page.locator('.plock-rad', { hasText: 'Fack 802 · -30' }).count() === 1, 'rad visar Fack 802 · -30');
+    assert(await page.locator('[data-akt="plockorder-plocka"]').isDisabled(), 'Plockad är låst innan alla rader är bockade');
+    assert(await page.locator('.plock-kryss.checked').count() === 0, 'inga kryss är ikryssade från start');
+
+    const rader = page.locator('#plockorder .plock-rad');
+    await rader.nth(0).click();
+    assert(await rader.nth(0).locator('.plock-kryss.checked').count() === 1, 'första raden visar ✓');
+    assert((await rader.nth(0).locator('.plock-kryss').textContent()) === '✓', 'kryssrutan visar bock');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '1 av 3 avbockade', 'räknaren går till 1 av 3');
+    assert(await page.locator('[data-akt="plockorder-plocka"]').isDisabled(), 'Plockad förblir låst efter en bock');
+    await rader.nth(1).click();
+    await rader.nth(2).click();
+    assert(await page.locator('.plock-kryss.checked').count() === 3, 'alla tre rader visar ✓');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '3 av 3 avbockade', 'räknaren går till 3 av 3');
+    assert(await page.locator('[data-akt="plockorder-plocka"]').isEnabled(), 'Plockad låses upp när alla rader är bockade');
+
+    await page.evaluate(() => {
+      const vy = document.getElementById('plockorder');
+      if (vy) vy.setAttribute('data-plock-mark', '1');
+    });
+    await triggaSynk(page);
+    await page.waitForTimeout(500);
+    assert(await page.locator('#plockorder').count() === 1, 'bakgrundssynk lämnar kvar plockorder');
+    assert(await page.locator('.plock-kryss.checked').count() === 3, 'bakgrundssynk behåller avbockade rader');
+
+    await page.click('[data-akt="plockorder-plocka"]');
+    await page.waitForSelector('#plock-bekrafta');
+    assert((await page.locator('#plock-bekrafta').textContent()).includes('Bekräfta plockad?'), 'Plockad öppnar Bekräfta plockad?');
+    const plockFore = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162301').length;
+    await page.click('[data-akt="plockorder-ja"]');
+    await page.waitForSelector('#plock-klar-banner');
+    assert((await page.locator('#plock-klar-banner').textContent()).includes('Order 50162301 plockad'), 'grön bekräftelse visar ordern som plockad');
+    await page.waitForSelector('#plock-lista', { timeout: 3000 });
+    assert(await page.locator('#plockorder').count() === 0, 'plockvyn återgår till Klar');
+    const plockKort = page.locator('#plock-lista .order[data-ordernr="50162301"]');
+    assert(await plockKort.getAttribute('data-plockad') === 'ja', 'ordern är markerad plockad i Klar');
+    assert(await plockKort.locator('[data-akt="angra"]').count() === 1, 'Ångra finns kvar på plockad order');
+    const plockEfter = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162301').length;
+    assert(plockEfter > plockFore, 'Ja, markera plockad anropar plockaOrder');
+
+    await page.click('#bottenmeny >> text=Hela listan');
+    await page.waitForSelector('#plock-lista .order[data-ordernr="50162302"]');
+    await page.click('#plock-lista .order[data-ordernr="50162302"] h2');
+    await page.waitForTimeout(200);
+    assert(await page.locator('#plockorder').count() === 0, 'Hela listan öppnar inte plockorder');
+    await page.click('#bottenmeny >> text=Klar');
+    await page.waitForSelector('#plock-lista .order[data-ordernr="50162301"] [data-akt="angra"]');
+    await page.click('#plock-lista .order[data-ordernr="50162301"] [data-akt="angra"]');
+    await page.waitForSelector('[data-akt="angra-ja"]');
+    await page.click('[data-akt="angra-ja"]');
+    await page.waitForTimeout(400);
+    assert(await page.locator('#plock-lista .order[data-ordernr="50162301"]').getAttribute('data-plockad') === 'nej', 'Ångra återställer plockad order');
+
+    await page.click('#bottenmeny >> text=Scanna');
+    await page.waitForSelector('.skann-skarm', { timeout: 8000 });
+    await page.click('[data-akt="visa-manuell"]');
+    await page.waitForSelector('#manuell-kod');
+    await page.fill('#manuell-kod', '801');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForSelector('#aktiv-fack-pill');
+    assert((await page.locator('#aktiv-fack-pill').textContent()) === 'Aktivt fack 801 · 0 skannade', 'kameravyn visar Aktivt fack 801 · 0 skannade');
+    await page.click('[data-akt="visa-manuell"]');
+    await page.fill('#manuell-kod', '8112001');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForFunction(() => {
+      const el = document.getElementById('aktiv-fack-pill');
+      return el && el.textContent === 'Aktivt fack 801 · 1 skannade';
+    });
+    assert((await page.locator('#aktiv-fack-pill').textContent()) === 'Aktivt fack 801 · 1 skannade', 'första skanningen i facket räknas');
+    await page.click('[data-akt="visa-manuell"]');
+    await page.fill('#manuell-kod', '8112002');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForFunction(() => {
+      const el = document.getElementById('aktiv-fack-pill');
+      return el && el.textContent === 'Aktivt fack 801 · 2 skannade';
+    });
+    assert((await page.locator('#aktiv-fack-pill').textContent()) === 'Aktivt fack 801 · 2 skannade', 'andra skanningen utan nytt fack räknas');
+
     assert(pageErrors.length === 0, 'inga uncaught pageerror under UI-körningen' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
   } catch (err) {
     failed += 1;
