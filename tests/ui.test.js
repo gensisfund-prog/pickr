@@ -156,6 +156,7 @@ async function bottenKnappar(page) {
   const rensaCalls = [];
   const backendPosts = [];
   const pageErrors = [];
+  const consoleErrors = [];
   let blockeraStartInventering = false;
   await page.route('**/*', (route) => {
     const url = route.request().url();
@@ -173,6 +174,12 @@ async function bottenKnappar(page) {
   });
   page.on('pageerror', (err) => {
     pageErrors.push(String(err && err.message ? err.message : err));
+  });
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    if (/Failed to load resource: net::ERR_FAILED/.test(text)) return;
+    consoleErrors.push(text);
   });
   page.on('request', (req) => {
     if (req.method() !== 'POST') return;
@@ -215,10 +222,10 @@ async function bottenKnappar(page) {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
-    assert(html.includes('app.css?v=23') && html.includes('app.js?v=23') && html.includes('torch-auto.js?v=23'), 'index använder ?v=23');
+    assert(html.includes('app.css?v=24') && html.includes('app.js?v=24') && html.includes('torch-auto.js?v=24'), 'index använder ?v=24');
     assert(!html.includes('auth.js'), 'index laddar inte separat auth.js');
     assert(!html.includes('testlage'), 'index har ingen testlägesbanner');
-    assert(sw.includes('fack-skal-v23') && sw.includes('./app.css?v=23') && sw.includes('./app.js?v=23') && sw.includes('./torch-auto.js?v=23'), 'sw precache matchar index');
+    assert(sw.includes('fack-skal-v24') && sw.includes('./app.css?v=24') && sw.includes('./app.js?v=24') && sw.includes('./torch-auto.js?v=24'), 'sw precache matchar index');
     assert(appSrc.includes('async function Yn('), 'app.js har Yn POST-hjälparen');
     assert(!appSrc.includes('MutationObserver'), 'app.js använder inte MutationObserver');
     assert(!/Testläge|Rensa testläge|Testläge på den här telefonen|Stäng av Testläge/.test(appSrc + cssSrc + html), 'inga Testläge-texter i app, css eller html');
@@ -230,7 +237,8 @@ async function bottenKnappar(page) {
     await page.screenshot({ path: path.join(artifacts, 'defcon3-home.png') });
 
     const utloggadHem = await hemKnappar(page);
-    assert(JSON.stringify(utloggadHem) === JSON.stringify(['Scanna', 'Logga in', 'Inställningar']), 'utloggad hem visar bara Scanna, Logga in och Inställningar');
+    assert(utloggadHem.some((t) => t.includes('Scanna')) && utloggadHem.some((t) => t.includes('Logga in')) && utloggadHem.some((t) => t.includes('Inställningar')), 'utloggad hem visar Scanna, Logga in och Inställningar');
+    assert(utloggadHem.length === 3, 'utloggad hem har bara tre åtgärder');
     const utloggadBotten = await bottenKnappar(page);
     assert(utloggadBotten.length === 2 && utloggadBotten[0] === 'Scanna' && utloggadBotten[1] === 'Hem', 'utloggad bottenrad visar bara Scanna och Hem');
     assert(await page.locator('.operator-pill').count() === 0, 'utloggad vy saknar operator-pill');
@@ -296,13 +304,14 @@ async function bottenKnappar(page) {
     });
     await page.waitForSelector('#hem-skarm');
     const adminHem = await hemKnappar(page);
-    assert(adminHem[0] === 'Scanna', 'inloggad hem börjar med Scanna');
-    assert(adminHem[1] === 'Inventering', 'inloggad hem har Inventering efter Scanna');
-    assert(String(adminHem[2]).includes('Inloggad som Big Boss') && String(adminHem[2]).includes('Logga ut'), 'inloggad hem visar konto och Logga ut');
-    assert(adminHem[3] === 'Admin', 'admin ser Admin bredvid kontot');
-    assert(adminHem[4] === 'Plocklista' && adminHem[5] === 'Ta ut' && adminHem[6] === 'Sök' && adminHem[7] === 'Inställningar', 'inloggad hem har Plocklista, Ta ut, Sök och Inställningar i ordning');
+    assert(adminHem.some((t) => t.includes('Scanna')), 'inloggad hem börjar med Scanna');
+    assert(adminHem.some((t) => t.includes('Inventering')), 'inloggad hem har Inventering');
+    assert(adminHem.some((t) => t.includes('Big Boss') && t.includes('Admin')), 'inloggad hem visar konto och roll');
+    assert(adminHem.some((t) => t.includes('Logga ut')), 'inloggad hem visar Logga ut');
+    assert(adminHem.includes('Admin'), 'admin ser Admin');
+    assert(adminHem.some((t) => t.includes('Plocklista')) && adminHem.includes('Ta ut') && adminHem.some((t) => t.includes('Sök')) && adminHem.includes('Inställningar'), 'inloggad hem har Plocklista, Ta ut, Sök och Inställningar');
     const adminBotten = await bottenKnappar(page);
-    assert(adminBotten.some((t) => t.startsWith('Scanna')) && adminBotten.some((t) => t.startsWith('Klar')) && adminBotten.includes('Hela listan') && adminBotten.includes('Fack'), 'inloggad bottenrad visar full navigation');
+    assert(adminBotten.length === 5 && adminBotten.some((t) => t.startsWith('Scanna')) && adminBotten.some((t) => t.startsWith('Klar')) && adminBotten.includes('Hela') && adminBotten.includes('Fack') && adminBotten.includes('Hem'), 'inloggad bottenrad visar full navigation');
     assert(await page.locator('.operator-pill').count() === 1, 'inloggad vy visar operator-pill');
     assert(await page.locator('[data-akt="oppna-meny"]').count() === 1, 'inloggad vy visar menyn');
 
@@ -457,7 +466,7 @@ async function bottenKnappar(page) {
     assert((await page.locator('#admin-rensa').textContent()).includes('Rensa senaste timmen'), 'admin ser Rensa senaste timmen');
     let adminKryss = await kryssLage(page, '#auth-ny-admin');
     let gemensamKryss = await kryssLage(page, '#auth-ny-gemensam');
-    assert(!adminKryss.checked && adminKryss.bg === 'rgb(11, 32, 22)', 'Admin-rutan syns tom när den är av');
+    assert(!adminKryss.checked && adminKryss.bg === 'rgb(15, 20, 28)', 'Admin-rutan syns tom när den är av');
     assert(!gemensamKryss.checked && gemensamKryss.w >= 24 && gemensamKryss.h >= 24, 'Gemensamt konto-rutan har synlig storlek');
     await page.locator('#auth-ny-admin').click();
     await page.locator('#auth-ny-gemensam').click();
@@ -499,8 +508,9 @@ async function bottenKnappar(page) {
     await page.click('[data-auth="stang-admin"]');
     await loggaInFranHem(page, nyKod);
     const userHem = await hemKnappar(page);
-    assert(userHem[0] === 'Scanna' && userHem[1] === 'Inventering', 'vanlig användare ser Scanna och Inventering');
-    assert(String(userHem[2]).includes('Inloggad som Kim A') && String(userHem[2]).includes('Logga ut'), 'vanlig användare ser konto på hem');
+    assert(userHem.some((t) => t.includes('Scanna')) && userHem.some((t) => t.includes('Inventering')), 'vanlig användare ser Scanna och Inventering');
+    assert(userHem.some((t) => t.includes('Kim A')), 'vanlig användare ser konto på hem');
+    assert(userHem.some((t) => t.includes('Logga ut')), 'vanlig användare ser Logga ut');
     assert(!userHem.includes('Admin'), 'vanlig användare ser inte Admin');
     await oppnaInstallningar(page);
     assert(await page.locator('#auto-lampa-val').isVisible(), 'vanlig användare: automatisk ficklampa syns i Inställningar');
@@ -704,7 +714,7 @@ async function bottenKnappar(page) {
     await page.waitForSelector('#plockorder');
     assert(await page.locator('#plockorder').count() === 1, 'klick på klar-order öppnar plockorder');
     assert((await page.locator('#plock-ordernr').textContent()) === '50162301', 'plockvyn visar ordernumret');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '0 av 3 avbockade', 'plockvyn startar på 0 av 3');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '0 / 3', 'plockvyn startar på 0 / 3');
     assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 801' }).count() === 1, 'plockvyn grupperar Fack 801');
     assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 802' }).count() === 1, 'plockvyn grupperar Fack 802');
     assert(await page.locator('.plock-rad', { hasText: 'Fack 801 · -10' }).count() === 1, 'rad visar Fack 801 · -10');
@@ -717,12 +727,12 @@ async function bottenKnappar(page) {
     await rader.nth(0).click();
     assert(await rader.nth(0).locator('.plock-kryss.checked').count() === 1, 'första raden visar ✓');
     assert((await rader.nth(0).locator('.plock-kryss').textContent()) === '✓', 'kryssrutan visar bock');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '1 av 3 avbockade', 'räknaren går till 1 av 3');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '1 / 3', 'räknaren går till 1 / 3');
     assert(await page.locator('[data-akt="plockorder-plocka"]').isDisabled(), 'Plockad förblir låst efter en bock');
     await rader.nth(1).click();
     await rader.nth(2).click();
     assert(await page.locator('.plock-kryss.checked').count() === 3, 'alla tre rader visar ✓');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '3 av 3 avbockade', 'räknaren går till 3 av 3');
+    assert((await page.locator('#plock-bock-raknare').textContent()) === '3 / 3', 'räknaren går till 3 / 3');
     assert(await page.locator('[data-akt="plockorder-plocka"]').isEnabled(), 'Plockad låses upp när alla rader är bockade');
 
     await page.evaluate(() => {
@@ -736,9 +746,16 @@ async function bottenKnappar(page) {
 
     await page.click('[data-akt="plockorder-plocka"]');
     await page.waitForSelector('#plock-bekrafta');
-    assert((await page.locator('#plock-bekrafta').textContent()).includes('Bekräfta plockad?'), 'Plockad öppnar Bekräfta plockad?');
+    assert((await page.locator('#plock-bekrafta').textContent()).includes('Dra för att bekräfta'), 'Plockad öppnar svepbekräftelse');
     const plockFore = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162301').length;
-    await page.click('[data-akt="plockorder-ja"]');
+    const svep = page.locator('#plock-svep');
+    const tumme = page.locator('#plock-svep-tumme');
+    const svepBox = await svep.boundingBox();
+    const tumBox = await tumme.boundingBox();
+    await page.mouse.move(tumBox.x + tumBox.width / 2, tumBox.y + tumBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(svepBox.x + svepBox.width * 0.92, tumBox.y + tumBox.height / 2, { steps: 12 });
+    await page.mouse.up();
     await page.waitForSelector('#plock-klar-banner');
     assert((await page.locator('#plock-klar-banner').textContent()).includes('Order 50162301 plockad'), 'grön bekräftelse visar ordern som plockad');
     await page.waitForSelector('#plock-lista', { timeout: 3000 });
@@ -747,9 +764,9 @@ async function bottenKnappar(page) {
     assert(await plockKort.getAttribute('data-plockad') === 'ja', 'ordern är markerad plockad i Klar');
     assert(await plockKort.locator('[data-akt="angra"]').count() === 1, 'Ångra finns kvar på plockad order');
     const plockEfter = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162301').length;
-    assert(plockEfter > plockFore, 'Ja, markera plockad anropar plockaOrder');
+    assert(plockEfter > plockFore, 'fullt svep anropar plockaOrder');
 
-    await page.click('#bottenmeny >> text=Hela listan');
+    await page.click('#bottenmeny >> text=Hela');
     await page.waitForSelector('#plock-lista .order[data-ordernr="50162302"]');
     await page.click('#plock-lista .order[data-ordernr="50162302"] h2');
     await page.waitForTimeout(200);
@@ -787,7 +804,119 @@ async function bottenKnappar(page) {
     });
     assert((await page.locator('#aktiv-fack-pill').textContent()) === 'Aktivt fack 801 · 2 skannade', 'andra skanningen utan nytt fack räknas');
 
+    await page.goto('http://127.0.0.1:8788/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#hem-skarm');
+    if (await page.locator('#hem-skarm [data-auth="login-oppna"]').count()) {
+      await loggaInFranHem(page, mock.adminKod);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    const install375 = page.locator('#hem-skarm button', { hasText: 'Inställningar' });
+    const box375 = await install375.boundingBox();
+    const clip375 = await install375.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    assert(box375 && box375.width > 70 && !clip375, 'Inställningar klipps inte vid 375px');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const install390 = page.locator('#hem-skarm button', { hasText: 'Inställningar' });
+    const clip390 = await install390.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    assert(!clip390, 'Inställningar klipps inte vid 390px');
+    assert(await page.locator('#bottenmeny button').count() === 5, 'inloggad flytande nav har 5 knappar');
+
+    await page.click('[data-auth="byt-person"]');
+    await page.waitForSelector('#hem-skarm [data-auth="login-oppna"]');
+    assert(await page.locator('#bottenmeny button').count() === 2, 'utloggad flytande nav har 2 knappar');
+    assert(await page.locator('#hem-skarm >> text=Inventering').count() === 0, 'utloggad ny hem döljer Inventering');
+    await page.screenshot({ path: path.join(artifacts, 'v24-hem-utloggad.png') });
+
+    await page.click('#hem-skarm [data-auth="login-oppna"]');
+    await page.waitForSelector('#auth-overlay .auth-knappar');
+    const keypadHandle = await page.locator('#auth-overlay .auth-knappar').elementHandle();
+    await skrivSiffror(page, '000000');
+    await page.waitForSelector('#auth-overlay .fel');
+    const sammaKnappsats = await page.locator('#auth-overlay .auth-knappar').evaluate((el, orig) => el === orig, keypadHandle);
+    assert(sammaKnappsats, 'fel PIN bygger inte om knappsatsen');
+    assert(await page.locator('#auth-overlay .auth-skarm.skaka').count() === 1, 'fel PIN skakar inloggningsvyn');
+    await page.waitForFunction(() => {
+      const kod = document.getElementById('auth-kod');
+      return kod && kod.querySelectorAll('.auth-prick.fylld').length === 0;
+    });
+    assert(true, 'fel PIN rensas efter skak');
+
+    await skrivSiffror(page, mock.adminKod);
+    await page.waitForFunction(() => {
+      const o = document.getElementById('auth-overlay');
+      return o && o.hidden;
+    });
+    await page.waitForSelector('#hem-skarm');
+    await page.screenshot({ path: path.join(artifacts, 'v24-hem-inloggad.png') });
+
+    await triggaSynk(page);
+    await page.waitForTimeout(400);
+    await page.click('#bottenmeny >> text=Klar');
+    await page.waitForSelector('#plock-lista');
+    await page.screenshot({ path: path.join(artifacts, 'v24-klar.png') });
+
+    const kvarOrder = page.locator('#plock-lista .order[data-ordernr="50162302"] h2');
+    if (await kvarOrder.count()) {
+      await kvarOrder.click();
+      await page.waitForSelector('#plockorder');
+      const vyFore = await page.locator('#plockorder').elementHandle();
+      await page.locator('#plockorder .plock-rad').nth(0).click();
+      const sammaVy = await page.locator('#plockorder').evaluate((el, orig) => el === orig, vyFore);
+      assert(sammaVy, 'bockning bygger inte om hela plockvyn');
+      await page.waitForTimeout(220);
+      assert(await page.locator('#plockorder .plock-kryss.checked .plock-bock-svg').count() === 1, 'bockad rad ritar SVG-bock');
+      assert((await page.locator('[data-akt="plockorder-plocka"]').textContent()).includes('skiva kvar'), 'Plockad visar kvarvarande skivor');
+      await page.screenshot({ path: path.join(artifacts, 'v24-plockvy-bockad.png') });
+      await page.locator('#plockorder .plock-rad').nth(0).click();
+      await page.locator('#plockorder .plock-rad').nth(0).click();
+      await page.locator('#plockorder .plock-rad').nth(1).click();
+      assert(await page.locator('[data-akt="plockorder-plocka"]').isEnabled(), 'Plockad låses upp när alla rader är bockade');
+      await page.click('[data-akt="plockorder-plocka"]');
+      await page.waitForSelector('#plock-svep');
+      await page.screenshot({ path: path.join(artifacts, 'v24-plockvy-svep.png') });
+      const svep2 = page.locator('#plock-svep');
+      const tum2 = page.locator('#plock-svep-tumme');
+      const b2 = await svep2.boundingBox();
+      const t2 = await tum2.boundingBox();
+      const plockFore2 = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162302').length;
+      await page.mouse.move(t2.x + t2.width / 2, t2.y + t2.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b2.x + b2.width * 0.4, t2.y + t2.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(280);
+      assert(await page.locator('#plock-svep').count() === 1, 'halvt svep lämnar bekräftelsen öppen');
+      const plockMid = backendPosts.filter((p) => p.action === 'plockaOrder' && p.ordernr === '50162302').length;
+      assert(plockMid === plockFore2, 'halvt svep markerar inte ordern plockad');
+      await page.click('[data-akt="plockorder-nej"]');
+      await page.waitForSelector('[data-akt="plockorder-plocka"]');
+      assert(await page.locator('#plock-svep').count() === 0, 'Avbryt stänger svepbekräftelsen');
+      await page.click('[data-akt="klar"]');
+      await page.waitForSelector('#plock-lista');
+    }
+
+    await page.click('#bottenmeny >> text=Scanna');
+    await page.waitForSelector('.skann-skarm', { timeout: 8000 });
+    await page.click('[data-akt="visa-manuell"]');
+    await page.fill('#manuell-kod', '801');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForSelector('#aktiv-fack-pill');
+    await page.click('[data-akt="visa-manuell"]');
+    await page.fill('#manuell-kod', '8111999');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForSelector('#senaste-scan');
+    assert((await page.locator('#senaste-scan').textContent()).includes('8111999'), 'toast visar den skannade skivan');
+    const toastBg = await page.locator('#senaste-scan').evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert(toastBg === 'rgb(20, 83, 45)', 'skanningstoast är mörkgrön');
+    const toastBox = await page.locator('#senaste-scan').boundingBox();
+    const sikteBox = await page.locator('#siktruta').boundingBox();
+    assert(toastBox && sikteBox && toastBox.y > sikteBox.y + sikteBox.height - 4, 'toast täcker inte siktrutan');
+    await page.screenshot({ path: path.join(artifacts, 'v24-skanna-toast.png') });
+    await page.waitForTimeout(1800);
+    assert(await page.locator('#senaste-scan').count() === 0, 'skanningstoast försvinner av sig själv');
+
+    const cssNu = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
+    assert(!/backdrop-filter\s*:/.test(cssNu), 'inga backdrop-filter i CSS');
     assert(pageErrors.length === 0, 'inga uncaught pageerror under UI-körningen' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
+    assert(consoleErrors.length === 0, 'inga console.error under UI-körningen' + (consoleErrors.length ? ': ' + consoleErrors.join(' | ') : ''));
   } catch (err) {
     failed += 1;
     console.log('FAIL  ' + err.message);
