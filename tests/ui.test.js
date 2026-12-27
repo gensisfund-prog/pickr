@@ -864,6 +864,14 @@ async function bottenKnappar(page) {
       assert(sammaVy, 'bockning bygger inte om hela plockvyn');
       await page.waitForTimeout(220);
       assert(await page.locator('#plockorder .plock-kryss.checked .plock-bock-svg').count() === 1, 'bockad rad ritar SVG-bock');
+      const progressHalv = await page.locator('#plock-progress').evaluate((el) => {
+        const fill = el.querySelector('span');
+        const track = el.getBoundingClientRect();
+        const bar = fill.getBoundingClientRect();
+        return { track: track.width, fill: bar.width, bg: getComputedStyle(fill).backgroundColor };
+      });
+      assert(progressHalv.fill > progressHalv.track * 0.4 && progressHalv.fill < progressHalv.track * 0.6, 'progressbaren visar grön fyllnad vid 1 / 2');
+      assert(progressHalv.bg === 'rgb(34, 197, 94)', 'progressfyllnaden är smaragdgrön');
       assert((await page.locator('[data-akt="plockorder-plocka"]').textContent()).includes('skiva kvar'), 'Plockad visar kvarvarande skivor');
       await page.screenshot({ path: path.join(artifacts, 'v24-plockvy-bockad.png') });
       await page.locator('#plockorder .plock-rad').nth(0).click();
@@ -872,6 +880,11 @@ async function bottenKnappar(page) {
       assert(await page.locator('[data-akt="plockorder-plocka"]').isEnabled(), 'Plockad låses upp när alla rader är bockade');
       await page.click('[data-akt="plockorder-plocka"]');
       await page.waitForSelector('#plock-svep');
+      const progressFull = await page.locator('#plock-progress').evaluate((el) => {
+        const fill = el.querySelector('span');
+        return { track: el.getBoundingClientRect().width, fill: fill.getBoundingClientRect().width };
+      });
+      assert(progressFull.fill > progressFull.track * 0.95, 'progressbaren är fylld vid 2 / 2');
       await page.screenshot({ path: path.join(artifacts, 'v24-plockvy-svep.png') });
       const svep2 = page.locator('#plock-svep');
       const tum2 = page.locator('#plock-svep-tumme');
@@ -906,9 +919,21 @@ async function bottenKnappar(page) {
     assert((await page.locator('#senaste-scan').textContent()).includes('8111999'), 'toast visar den skannade skivan');
     const toastBg = await page.locator('#senaste-scan').evaluate((el) => getComputedStyle(el).backgroundColor);
     assert(toastBg === 'rgb(20, 83, 45)', 'skanningstoast är mörkgrön');
+    await page.waitForTimeout(360);
     const toastBox = await page.locator('#senaste-scan').boundingBox();
     const sikteBox = await page.locator('#siktruta').boundingBox();
+    const hintBox = await page.locator('#skann-varning').boundingBox();
+    const viewport = page.viewportSize();
     assert(toastBox && sikteBox && toastBox.y > sikteBox.y + sikteBox.height - 4, 'toast täcker inte siktrutan');
+    assert(sikteBox.x >= 8 && sikteBox.x + sikteBox.width <= viewport.width - 8, 'siktrutan ryms inom 390px');
+    assert(Math.abs((sikteBox.x + sikteBox.width / 2) - viewport.width / 2) <= 4, 'siktrutan är centrerad i porträtt');
+    if (hintBox) {
+      assert(hintBox.x >= 8 && hintBox.x + hintBox.width <= viewport.width - 8, 'kamerameddelandet ryms inom skärmen');
+      assert(Math.abs((hintBox.x + hintBox.width / 2) - viewport.width / 2) <= 8, 'kamerameddelandet är centrerat');
+      assert(hintBox.y + hintBox.height <= toastBox.y + 2, 'kamerameddelandet ligger ovanför toasten');
+      const hintClip = await page.locator('#skann-varning').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      assert(!hintClip, 'kamerameddelandet klipps inte');
+    }
     await page.screenshot({ path: path.join(artifacts, 'v24-skanna-toast.png') });
     await page.waitForTimeout(1800);
     assert(await page.locator('#senaste-scan').count() === 0, 'skanningstoast försvinner av sig själv');
