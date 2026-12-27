@@ -107,19 +107,43 @@ async function skrivKod(page, kod) {
     return true;
   }
 
+  async function vantaPaInventeringSlut() {
+    await page.waitForFunction(() => {
+      return !!document.getElementById('inv-klar')
+        || !!document.getElementById('hem-skarm')
+        || !document.querySelector('.skann-skarm');
+    }, { timeout: 8000 });
+  }
+
   async function hem() {
     if (await page.locator('#meny-sheet').count()) {
       await page.click('#meny-sheet [data-akt="stang-meny"]');
       await page.waitForFunction(() => !document.getElementById('meny-sheet'));
     }
+    if (await page.locator('#hem-skarm').count()) return;
+
     if (await page.locator('.skann-skarm').count()) {
       const avsluta = page.locator('#bottenmeny >> text=Avsluta');
-      if (await avsluta.count()) await avsluta.click();
-      else await page.click('#bottenmeny >> text=Hem');
-    } else if (await page.locator('#bottenmeny >> text=Hem').count()) {
+      if (await avsluta.count()) {
+        try {
+          await avsluta.click({ timeout: 1500 });
+        } catch (e) {
+          // Inventering can leave the camera view while this click is in flight.
+        }
+      }
+      await vantaPaInventeringSlut();
+    }
+
+    if (await page.locator('#hem-skarm').count()) return;
+
+    if (await page.locator('#bottenmeny >> text=Hem').count()) {
       await page.click('#bottenmeny >> text=Hem');
     } else if (await page.locator('[data-akt="hem"]').count()) {
       await page.locator('[data-akt="hem"]').first().click();
+    } else if (await page.locator('[data-akt="nav-klar"]').count()) {
+      await page.click('[data-akt="nav-klar"]');
+      await page.waitForSelector('#plock-lista, #app h1');
+      await page.click('#bottenmeny >> text=Hem');
     }
     await page.waitForSelector('#hem-skarm', { timeout: 8000 });
   }
@@ -237,6 +261,7 @@ async function skrivKod(page, kod) {
       if (akt === 'start-inventering') {
         await page.waitForSelector('.skann-skarm');
         await click('#bottenmeny >> text=Avsluta', 'Inventering Avsluta');
+        await vantaPaInventeringSlut();
       }
     }
     await hem();
@@ -295,6 +320,7 @@ async function skrivKod(page, kod) {
     await click('#hem-skarm [data-akt="start-inventering"]', 'hem Inventering');
     await page.waitForSelector('.skann-skarm');
     await click('#bottenmeny >> text=Avsluta', 'Inventering Avsluta från nav');
+    await vantaPaInventeringSlut();
     await hem();
 
     await click('#hem-skarm [data-akt="plock"]', 'hem Plocklista');
