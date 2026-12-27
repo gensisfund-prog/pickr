@@ -144,13 +144,46 @@ function seedReadyOrders(mock) {
     await page.waitForSelector('#hem-skarm');
   }
 
-  async function sistaSynsOvanNav(page, selector, label) {
+  async function sistaSynsOvanNav(page, selector, label, gap) {
     const el = page.locator(selector).last();
-    await el.scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const box = await el.boundingBox();
-    const nav = await page.locator('#bottenmeny').boundingBox();
-    assert(box && nav && box.y + box.height <= nav.y - 6, label);
+    await page.evaluate(() => {
+      const max = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      window.scrollTo(0, max);
+    });
+    await page.waitForTimeout(120);
+    const matt = await page.evaluate((sel) => {
+      const nodes = document.querySelectorAll(sel);
+      const el = nodes[nodes.length - 1];
+      const nav = document.getElementById('bottenmeny');
+      if (!el || !nav) return null;
+      const box = el.getBoundingClientRect();
+      const navBox = nav.getBoundingClientRect();
+      return {
+        bottom: box.bottom,
+        navTop: navBox.top,
+        scrollY: window.scrollY,
+        text: (el.innerText || '').trim(),
+      };
+    }, selector);
+    const need = gap == null ? 6 : gap;
+    assert(matt && matt.bottom <= matt.navTop - need, label + (matt ? ' (bottom ' + matt.bottom.toFixed(1) + ', nav ' + matt.navTop.toFixed(1) + ')' : ''));
+    return matt;
+  }
+
+  async function klarKortOvanNav(page, browserName) {
+    await page.click('#bottenmeny >> text=Klar');
+    await page.waitForSelector('#plock-lista .order');
+    await page.waitForFunction(() => document.querySelectorAll('#plock-lista .order').length >= 8);
+    const tomma = await page.locator('#plock-lista .order').evaluateAll((els) => els.filter((el) => !(el.innerText || '').trim()).length);
+    assert(tomma === 0, browserName + ': inga tomma orderkort i Klar');
+    const matt = await sistaSynsOvanNav(page, '#plock-lista .order', browserName + ': sista Klar-kortet ligger helt ovanför bottenmenyn', 16);
+    const synligaTomma = await page.locator('#plock-lista .order').evaluateAll((els) => els.filter((el) => {
+      const r = el.getBoundingClientRect();
+      const synlig = r.bottom > 0 && r.top < window.innerHeight;
+      return synlig && !(el.innerText || '').trim();
+    }).length);
+    assert(synligaTomma === 0, browserName + ': inga blanka orderkort i vyn efter scroll');
+    return matt;
   }
 
   try {
@@ -197,8 +230,13 @@ function seedReadyOrders(mock) {
     await withPage(playwright.chromium, { width: 844, height: 390 }, async (page, pageErrors) => {
       await page.goto('http://127.0.0.1:8812/', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#hem-skarm');
-      await sistaSynsOvanNav(page, '#hem-skarm .hem-install', 'utloggad landskap: Inställningar ligger ovanför bottenmenyn');
       await page.evaluate(() => window.scrollTo(0, 0));
+      const hemMatt = await page.evaluate(() => {
+        const btn = document.querySelector('#hem-skarm .hem-install').getBoundingClientRect();
+        const nav = document.getElementById('bottenmeny').getBoundingClientRect();
+        return { scrollY: window.scrollY, btnBottom: btn.bottom, navTop: nav.top };
+      });
+      assert(hemMatt.scrollY === 0 && hemMatt.btnBottom <= hemMatt.navTop, 'utloggad landskap: Inställningar ligger ovanför bottenmenyn vid scroll 0');
       await page.screenshot({ path: path.join(artifacts, 'v24-hem-landscape-utloggad.png') });
 
       await loggaIn(page);
@@ -264,11 +302,31 @@ function seedReadyOrders(mock) {
         const badge = document.getElementById('klar-badge');
         return badge && badge.textContent === '8';
       }, { timeout: 6000 });
-      await page.click('#bottenmeny >> text=Klar');
-      await page.waitForSelector('#plock-lista .order');
-      await sistaSynsOvanNav(page, '#plock-lista .order', 'WebKit: sista Klar-kortet ligger helt ovanför bottenmenyn');
+      await klarKortOvanNav(page, 'WebKit');
       await page.screenshot({ path: path.join(artifacts, 'v24-klar-webkit-bottom.png') });
       assert(pageErrors.length === 0, 'inga pageerror i WebKit' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
+    });
+
+    await withPage(playwright.chromium, { width: 390, height: 844 }, async (page, pageErrors) => {
+      await loggaIn(page);
+      await triggaSynk(page);
+      await page.waitForFunction(() => document.getElementById('klar-badge') && document.getElementById('klar-badge').textContent === '8', { timeout: 6000 });
+      await klarKortOvanNav(page, 'Chromium');
+      assert(pageErrors.length === 0, 'inga pageerror i Chromium Klar' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
+    });
+
+    await withPage(playwright.webkit, { width: 844, height: 390 }, async (page, pageErrors) => {
+      await page.goto('http://127.0.0.1:8812/', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#hem-skarm .hem-install');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const hemMatt = await page.evaluate(() => {
+        const btn = document.querySelector('#hem-skarm .hem-install').getBoundingClientRect();
+        const nav = document.getElementById('bottenmeny').getBoundingClientRect();
+        return { scrollY: window.scrollY, btnBottom: btn.bottom, navTop: nav.top };
+      });
+      assert(hemMatt.scrollY === 0 && hemMatt.btnBottom <= hemMatt.navTop, 'WebKit utloggad landskap: Inställningar ligger ovanför bottenmenyn vid scroll 0');
+      await page.screenshot({ path: path.join(artifacts, 'v24-hem-landscape-webkit.png') });
+      assert(pageErrors.length === 0, 'inga pageerror i WebKit landskap' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
     });
   } catch (err) {
     failed += 1;
