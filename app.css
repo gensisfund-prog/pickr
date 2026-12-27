@@ -126,8 +126,12 @@ body:not(.inventering) .skarm {
 }
 body:not(.inventering) .hem-skarm {
   padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+  padding-bottom: calc(var(--nav-h) + 48px + env(safe-area-inset-bottom));
 }
-body:not(.inventering) .raknare-topp {
+.raknare-topp,
+.docka .raknare-topp,
+body.inventering .raknare-topp {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -408,7 +412,7 @@ body:not(.inventering) .raknare-topp {
 .skarm {
   max-width: 480px;
   margin: 0 auto;
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(var(--nav-h) + 64px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1781,7 +1785,9 @@ input::placeholder, textarea::placeholder {
   }
 
   body:not(.inventering) .docka {
+    top: auto;
     bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    height: auto;
     padding: 4px 8px;
   }
   body:not(.inventering) .docka .list-huvud {
@@ -1801,8 +1807,12 @@ input::placeholder, textarea::placeholder {
 
   body:not(.inventering) .skarm {
     max-width: none;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) max(12px, env(safe-area-inset-right, 0px)) calc(96px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) max(12px, env(safe-area-inset-right, 0px)) calc(118px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
     gap: 8px;
+  }
+  body:not(.inventering) .hem-skarm {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
   body:not(.inventering) h1 {
     font-size: 24px;
