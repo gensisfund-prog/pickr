@@ -222,10 +222,10 @@ async function bottenKnappar(page) {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
-    assert(html.includes('app.css?v=25') && html.includes('app.js?v=25') && html.includes('torch-auto.js?v=25'), 'index använder ?v=25');
+    assert(html.includes('app.css?v=26') && html.includes('app.js?v=26') && html.includes('torch-auto.js?v=26'), 'index använder ?v=26');
     assert(!html.includes('auth.js'), 'index laddar inte separat auth.js');
     assert(!html.includes('testlage'), 'index har ingen testlägesbanner');
-    assert(sw.includes('fack-skal-v25') && sw.includes('./app.css?v=25') && sw.includes('./app.js?v=25') && sw.includes('./torch-auto.js?v=25'), 'sw precache matchar index');
+    assert(sw.includes('fack-skal-v26') && sw.includes('./app.css?v=26') && sw.includes('./app.js?v=26') && sw.includes('./torch-auto.js?v=26'), 'sw precache matchar index');
     assert(appSrc.includes('async function Yn('), 'app.js har Yn POST-hjälparen');
     assert(!appSrc.includes('MutationObserver'), 'app.js använder inte MutationObserver');
     assert(!/Testläge|Rensa testläge|Testläge på den här telefonen|Stäng av Testläge/.test(appSrc + cssSrc + html), 'inga Testläge-texter i app, css eller html');
@@ -924,9 +924,10 @@ async function bottenKnappar(page) {
     const sikteBox = await page.locator('#siktruta').boundingBox();
     const hintBox = await page.locator('#skann-varning').boundingBox();
     const viewport = page.viewportSize();
-    assert(toastBox && sikteBox && toastBox.y > sikteBox.y + sikteBox.height - 4, 'toast täcker inte siktrutan');
+    assert(sikteBox && sikteBox.height > viewport.height * 0.4, 'siktrutan är fullbild i porträtt');
     assert(sikteBox.x >= 8 && sikteBox.x + sikteBox.width <= viewport.width - 8, 'siktrutan ryms inom 390px');
     assert(Math.abs((sikteBox.x + sikteBox.width / 2) - viewport.width / 2) <= 4, 'siktrutan är centrerad i porträtt');
+    assert(toastBox && toastBox.y > 80, 'toast syns i kameravyn');
     if (hintBox) {
       assert(hintBox.x >= 8 && hintBox.x + hintBox.width <= viewport.width - 8, 'kamerameddelandet ryms inom skärmen');
       assert(Math.abs((hintBox.x + hintBox.width / 2) - viewport.width / 2) <= 8, 'kamerameddelandet är centrerat');
