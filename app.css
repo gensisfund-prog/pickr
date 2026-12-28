@@ -190,16 +190,16 @@ body.inventering .raknare-topp {
 .ikonknapp.pa { background: var(--emerald); color: var(--emerald-ink); border-color: var(--emerald); }
 .siktruta {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(46% - 60px);
-  width: min(78vw, 320px);
-  height: 120px;
-  margin-left: auto;
-  margin-right: auto;
+  left: 12px;
+  right: 12px;
+  top: calc(78px + env(safe-area-inset-top));
+  bottom: calc(214px + env(safe-area-inset-bottom));
+  width: auto;
+  height: auto;
+  margin: 0;
   transform: none;
-  border: 2px solid rgb(34 197 94 / 80%);
-  border-radius: 16px;
+  border: 2px solid rgb(34 197 94 / 55%);
+  border-radius: 20px;
   pointer-events: none;
 }
 .siktruta.traff { border-color: #4ade80; }
@@ -210,21 +210,54 @@ body.inventering .raknare-topp {
 }
 .redan-notis {
   position: absolute;
-  top: calc(56px + env(safe-area-inset-top));
-  left: 12px;
-  right: 12px;
+  top: calc(86px + env(safe-area-inset-top));
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   margin: 0;
-  color: #bbf7d0;
-  font-size: 13px;
-  font-weight: 600;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #14532d;
+  color: #ecfdf3;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.2;
   text-align: center;
   pointer-events: none;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 72%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  z-index: 6;
+  z-index: 36;
+}
+.zoom-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(268px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(14 18 24 / 88%);
+  border: 1px solid var(--line);
+  pointer-events: auto;
+  z-index: 34;
+}
+.zoom-pill button {
+  min-width: 52px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.zoom-pill button.vald {
+  background: var(--emerald);
+  color: var(--emerald-ink);
 }
 .skann-hint {
   position: absolute;
@@ -1442,7 +1475,8 @@ input::placeholder, textarea::placeholder {
   .senaste-scan.ut,
   .skaka,
   .plock-svep-tumme.fjadrar,
-  .plock-progress > span {
+  .plock-progress > span,
+  .auth-progress-fyll {
     animation: none !important;
     transition: none !important;
   }
@@ -1690,21 +1724,26 @@ input::placeholder, textarea::placeholder {
   }
 
   .siktruta {
-    left: 0;
-    right: var(--land-rail-w);
-    top: calc(46% - 42px);
-    width: min(280px, calc(100vw - var(--land-rail-w) - 48px));
-    height: 84px;
-    margin-left: auto;
-    margin-right: auto;
+    left: var(--land-cam-left);
+    right: var(--land-cam-right);
+    top: 28px;
+    bottom: 44px;
+    width: auto;
+    height: auto;
+    margin: 0;
     transform: none;
   }
 
   .skann-skarm .redan-notis {
     top: calc(34px + env(safe-area-inset-top, 0px));
-    left: var(--land-cam-left);
-    right: var(--land-cam-right);
+    left: 50%;
+    right: auto;
     font-size: 12px;
+  }
+
+  .zoom-pill {
+    left: calc((100vw - var(--land-rail-w)) / 2);
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
   }
 
   .skann-hint,
@@ -1912,6 +1951,36 @@ body.auth-last #flash { visibility: hidden; }
   font-size: 22px;
 }
 .auth-admin-val { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.auth-progress {
+  margin: 12px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.auth-progress-spar {
+  height: 8px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.auth-progress-fyll {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 999px;
+  background: var(--emerald);
+  animation: auth-progress-kor 1.1s ease-in-out infinite;
+}
+.auth-progress-text {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+@keyframes auth-progress-kor {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(280%); }
+}
 .install-konto { display: flex; flex-direction: column; gap: 8px; }
 .auto-lampa-knapp {
   width: 100%;
