@@ -1338,7 +1338,8 @@ input::placeholder, textarea::placeholder {
 .hem-ruta-ikon { color: var(--emerald); font-size: 18px; margin-bottom: auto; }
 .hem-ruta strong { font-size: 16px; }
 .hem-ruta span { color: var(--soft); font-size: 12px; font-weight: 600; }
-.hem-antal {
+.hem-antal,
+.hem-ruta .hem-antal {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -1346,8 +1347,8 @@ input::placeholder, textarea::placeholder {
   height: 24px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--emerald);
-  color: var(--emerald-ink);
+  background: #22c55e;
+  color: #04210f;
   font-size: 13px;
   font-weight: 700;
   display: inline-flex;

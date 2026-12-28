@@ -1,10 +1,10 @@
-const SKAL = 'fack-skal-v24';
+const SKAL = 'fack-skal-v25';
 const FILER = [
   './',
   './index.html',
-  './app.css?v=24',
-  './app.js?v=24',
-  './torch-auto.js?v=24',
+  './app.css?v=25',
+  './app.js?v=25',
+  './torch-auto.js?v=25',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -21,14 +21,39 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  const live = event.request.method !== 'GET'
+function arLive(event, url) {
+  return event.request.method !== 'GET'
     || url.hostname.endsWith('script.google.com')
     || url.hostname.endsWith('googleusercontent.com')
     || url.pathname.endsWith('/config.js');
-  if (live) {
+}
+
+function arNavigering(event, url) {
+  return event.request.mode === 'navigate'
+    || url.pathname.endsWith('/index.html')
+    || url.pathname === '/'
+    || url.pathname.endsWith('/');
+}
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (arLive(event, url)) {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+    return;
+  }
+  if (arNavigering(event, url)) {
+    event.respondWith(
+      fetch(event.request).then((svar) => {
+        const kopia = svar.clone();
+        if (svar.ok && url.origin === self.location.origin) {
+          caches.open(SKAL).then((cache) => {
+            cache.put(event.request, kopia);
+            cache.put('./index.html', svar.clone());
+          });
+        }
+        return svar;
+      }).catch(() => caches.match(event.request).then((traff) => traff || caches.match('./index.html') || caches.match('./'))),
+    );
     return;
   }
   event.respondWith(
