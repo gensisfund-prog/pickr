@@ -21,22 +21,25 @@
 }
 
 :root {
-  --bg: #0b0e13;
-  --bg-2: #0e1218;
-  --surface: #141922;
-  --raised: #181e29;
-  --ink: #f8fafc;
-  --soft: #94a3b8;
-  --muted: #64748b;
-  --line: rgba(255, 255, 255, 0.07);
-  --plate: #141922;
-  --plate-text: #f8fafc;
-  --emerald: #22c55e;
-  --emerald-2: #16a34a;
-  --emerald-ink: #04210f;
-  --amber: #f59e0b;
+  --bg: #eef3f6;
+  --bg-2: #e4ecef;
+  --surface: #ffffff;
+  --raised: #f7fafb;
+  --ink: #102027;
+  --soft: #3d5560;
+  --muted: #4d6570;
+  --line: rgba(16, 32, 39, 0.12);
+  --plate: #ffffff;
+  --plate-text: #102027;
+  --accent: #0f5f6b;
+  --accent-ink: #ffffff;
+  --emerald: #0f7a45;
+  --emerald-2: #0c6438;
+  --emerald-ink: #ffffff;
+  --amber: #b86a00;
   --amber-ink: #1a1400;
-  --larm: #fb7185;
+  --larm: #b42318;
+  --bakpanel: #6d28d9;
   --hit: 56px;
   --radius: 18px;
   --nav-h: 72px;
@@ -44,7 +47,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; min-height: 100dvh; }
-html { color-scheme: dark; }
+html { color-scheme: light; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -126,7 +129,12 @@ body:not(.inventering) .skarm {
 }
 body:not(.inventering) .hem-skarm {
   padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
-  padding-bottom: calc(var(--nav-h) + 48px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--nav-h) + 72px + env(safe-area-inset-bottom));
+}
+@media (min-height: 521px) {
+  body:not(.inventering) .skarm {
+    padding-bottom: calc(var(--nav-h) + 36px + env(safe-area-inset-bottom));
+  }
 }
 .raknare-topp,
 .docka .raknare-topp,
@@ -260,6 +268,8 @@ body.inventering .raknare-topp {
   color: var(--emerald-ink);
 }
 .skann-hint {
+  color: #f8fafc;
+  background: rgb(7 9 13 / 78%);
   position: absolute;
   left: 16px;
   right: 16px;
@@ -521,7 +531,7 @@ h1 { font-size: 32px; line-height: 1.1; margin: 0; font-weight: 700; }
   font-size: 16px;
   color: var(--soft);
 }
-.prim:disabled { background: #1b2430; color: #64748b; border-color: #1b2430; opacity: 1; }
+.prim:disabled { background: #d5dee3; color: #334155; border-color: #d5dee3; opacity: 1; }
 
 .platta, .fackblock {
   background: var(--plate);
@@ -1121,10 +1131,10 @@ textarea, #script-url { min-height: 120px; }
   bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 6px;
-  background: #121722;
+  background: #ffffff;
   border: 1px solid var(--line);
   border-radius: 999px;
   box-shadow: 0 12px 28px rgb(0 0 0 / 34%);
@@ -1207,11 +1217,11 @@ textarea, #script-url { min-height: 120px; }
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, select {
   -webkit-appearance: none;
   appearance: none;
-  background-color: #181e29 !important;
-  color: #f8fafc !important;
-  -webkit-text-fill-color: #f8fafc !important;
-  caret-color: #22c55e;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: #ffffff !important;
+  color: #102027 !important;
+  -webkit-text-fill-color: #102027 !important;
+  caret-color: #0f5f6b;
+  border: 1px solid rgba(16, 32, 39, 0.16);
   font-size: 18px;
   font-weight: 700;
 }
@@ -1531,7 +1541,7 @@ input::placeholder, textarea::placeholder {
     border-top: 0;
     border-left: 1px solid var(--line);
     border-radius: 0;
-    background: #0e1218;
+    background: #ffffff;
     overflow: hidden;
     z-index: 32;
   }
@@ -1634,7 +1644,7 @@ input::placeholder, textarea::placeholder {
     border-top: 0;
     border-left: 1px solid var(--line);
     border-radius: 0;
-    background: #0e1218;
+    background: #ffffff;
     z-index: 33;
   }
 
@@ -1854,9 +1864,13 @@ input::placeholder, textarea::placeholder {
     padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
   body:not(.inventering) .hem-hero {
-    min-height: 132px;
-    padding: 12px 16px 12px;
+    min-height: 72px;
+    padding: 8px 12px;
   }
+  body:not(.inventering) .hem-klar-kort,
+  body:not(.inventering) .hem-inv-kort,
+  body:not(.inventering) .hem-konto-kort { min-height: 48px; }
+  body:not(.inventering) .hem-klar-kort .hem-antal { width: 48px; min-height: 48px; font-size: 24px; }
   body:not(.inventering) .hem-login-kort {
     min-height: 72px;
     padding: 10px 16px;
@@ -2065,3 +2079,125 @@ body.auth-last #flash { visibility: hidden; }
 #lista-sok, .sokfalt input {
   border-radius: 999px !important;
 }
+
+/* v27 light industrial theme */
+body { background: var(--bg); color: var(--ink); }
+.skarm, .hem-skarm, .auth-skarm { background: transparent; color: var(--ink); }
+.botten { background: #ffffff; border-color: var(--line); box-shadow: 0 10px 24px rgb(16 32 39 / 12%); }
+.navknapp { color: var(--soft); }
+.navknapp.vald { background: var(--accent); color: #fff; }
+.docka { background: #ffffff; border-color: var(--line); box-shadow: 0 10px 24px rgb(16 32 39 / 12%); color: var(--ink); }
+.order, .hem-ruta, .hem-login-kort, .fackrad, .traff, .mer-rad, .plock-rad, .auth-anvandare {
+  background: #ffffff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.prim, .hem-hero, .plockad-knapp { background: var(--accent); color: #fff; }
+.pappers, .textknapp, .chip, .filterknapp { background: #ffffff; color: var(--ink); border: 1px solid var(--line); }
+.filterknapp.vald, .chip.vald { background: var(--accent); color: #fff; border-color: var(--accent); }
+.led, .hem-hero span, .synk-pill-text { color: var(--soft); }
+h1, h2, .hem-antal, .plock-serie, .fack-serie, .skann-ok-serie, .skann-ok-facknr { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.app-mark { display: flex; align-items: center; gap: 8px; margin: 0; }
+.app-mark img { width: 36px; height: 36px; border-radius: 10px; display: block; }
+.hem-topp { position: relative; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hem-topp-hoger { position: relative; z-index: 6; }
+.hem-rubrik { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 0 12px; }
+.hem-rubrik h2 { margin: 0; font-size: 32px; }
+.hem-konto-kort, .hem-klar-kort, .hem-inv-kort, .hem-snabb { display: flex; gap: 8px; margin: 8px 0; }
+.hem-klar-kort, .hem-inv-kort, .mer-rad, .hem-snabb button {
+  width: 100%; min-height: 56px; border-radius: 16px; text-align: left; padding: 12px 14px;
+}
+.hem-klar-kort { display: flex; align-items: center; gap: 12px; background: #fff; }
+.hem-klar-kort .hem-antal {
+  position: static; top: auto; right: auto;
+  width: 72px; min-width: 72px; height: auto; min-height: 72px; padding: 0;
+  display: grid; place-items: center;
+  background: var(--accent); color: #fff; border-radius: 16px; font-size: 36px; font-weight: 700;
+}
+.hem-klar-kort > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hem-klar-kort strong { font-size: 22px; }
+.hem-konto-kort { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+.hem-avatar { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #e7f1f3; color: #0b3d45; font-weight: 700; }
+.hem-konto-kort > div { min-width: 0; }
+.hem-konto-kort strong, .hem-konto-kort > div span { display: block; }
+.hem-konto-kort .hem-logga-ut { margin-left: auto; white-space: nowrap; }
+.hem-hero span { color: #e7f6f4; }
+#lista-sok, .sokfalt input { background: #fff; color: #102027; border: 1px solid var(--line); }
+#klar-filter, .filter { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; }
+.hem-snabb button { flex: 1; text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 999px; }
+.hem-hero { min-height: 120px; border-radius: 22px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .hem-hero { min-height: 64px; }
+  #klar-filter, .klar-filter-rad, .klar-sort { margin: 2px 0; }
+  .filterknapp, .chip { min-height: 36px; }
+  body:not(.inventering) .skarm h1 { font-size: 22px; margin: 0; }
+  #plock-summa, .klar-huvud .klar-redo { display: none; }
+  .order { padding: 6px 8px; margin: 4px 0; }
+  #lista-sok, .sokfalt { margin: 2px 0; }
+  .klar-huvud { margin: 0; }
+  #klar-filter { max-height: 40px; overflow: auto; }
+  .klar-filter-rad, .klar-sort, #plock-summa { display: none; }
+  #lista-sok { min-height: 36px; height: 36px; }
+}
+.lada-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 8px; border-radius: 999px; background: #e7f1f3; color: #0b3d45; font-weight: 700; font-variant-numeric: tabular-nums; }
+.order-topp { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bakpanel, .plock-rad.bakpanel, .fack-skivor li.bakpanel { border-color: #c4b5fd; background: #f5f3ff; color: #4c1d95; }
+.bakpanel .plock-serie, .fack-skivor li.bakpanel .fack-serie { color: #5b21b6; }
+.vask-hamtad {
+  width: 100%; min-height: 72px; margin: 10px 0; display: flex; align-items: center; gap: 12px;
+  border-radius: 16px; border: 2px solid #d97706; background: #fde68a; color: #1a1400; text-align: left; padding: 12px;
+}
+.vask-hamtad.bockad { background: #fef3c7; }
+.vask-hamtad strong { display: block; font-size: 22px; }
+.plock-matt { display: block; font-size: 18px; font-weight: 700; }
+.plock-serie { font-size: 28px; }
+.klar-huvud, .klar-filter-rad, .klar-sort, .hist-filter { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .klar-filter-rad, .klar-sort, #plock-summa { display: none; }
+}
+.filterknapp, .chip, .mer-rad, .navknapp, .tangent { min-height: 48px; }
+.hist-rad { display: grid; grid-template-columns: 90px 1fr 40px; gap: 8px; align-items: center; margin: 6px 0; }
+.hist-rad svg { width: 100%; height: 10px; }
+.hist-rad rect { fill: #0f5f6b; }
+.hist-post { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rensa-bekrafta { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; background: #fff; border-radius: 16px; border: 1px solid var(--line); }
+.fack-serie { display: block; font-size: 28px; }
+.fack-status { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: #e7f1f3; }
+
+#skann-ok {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+#skann-ok.visa { opacity: 1; transform: scale(1); }
+#skann-ok.ut { opacity: 0; transform: scale(0.98); transition-duration: 130ms; }
+.skann-ok-kort {
+  min-width: 240px; padding: 18px 22px; border-radius: 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: #0f7a45; color: #ffffff;
+  box-shadow: 0 12px 28px rgb(16 32 39 / 35%);
+  border: 3px solid #ffffff;
+}
+#skann-ok.fack .skann-ok-kort { background: #1d4ed8; border-color: #ffffff; color: #ffffff; }
+.skann-ok-serie, .skann-ok-facknr { font-size: 42px; line-height: 1; font-weight: 700; letter-spacing: 0.02em; color: #ffffff; }
+.skann-ok-fack { font-size: 20px; font-weight: 700; color: #ffffff; }
+.skann-ok-ikon { width: 72px; height: 72px; display: block; }
+.skann-ok-ikon circle, .skann-ok-ikon path { fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+body:has(#skann-ok.visa) #senaste-scan { visibility: hidden; }
+.skann-ok-ikon circle { stroke-dasharray: 190; stroke-dashoffset: 190; animation: skann-cirkel 280ms ease-out forwards; }
+.skann-ok-ikon path { stroke-dasharray: 48; stroke-dashoffset: 48; animation: skann-bock 220ms ease-out 220ms forwards; }
+@keyframes skann-cirkel { to { stroke-dashoffset: 0; } }
+@keyframes skann-bock { to { stroke-dashoffset: 0; } }
+
+button:active { transform: scale(0.95); }
+@media (prefers-reduced-motion: reduce) {
+  button:active { transform: none; }
+  #skann-ok, .skann-ok-ikon circle, .skann-ok-ikon path { animation: none; transition: none; }
+  .skann-ok-ikon circle, .skann-ok-ikon path { stroke-dashoffset: 0; }
+}
+body.inventering #skann-ok.skiva .skann-ok-kort { background: #0f7a45; color: #ffffff; }
+body.inventering #skann-ok.fack .skann-ok-kort { background: #1d4ed8; color: #ffffff; }

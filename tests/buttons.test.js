@@ -121,6 +121,11 @@ async function skrivKod(page, kod) {
       await page.waitForFunction(() => !document.getElementById('meny-sheet'));
     }
     if (await page.locator('#hem-skarm').count()) return;
+    if (await page.locator('#inv-klar').count()) {
+      await page.click('#bottenmeny >> text=Hem');
+      await page.waitForSelector('#hem-skarm');
+      return;
+    }
 
     if (await page.locator('.skann-skarm').count()) {
       const avsluta = page.locator('#bottenmeny >> text=Avsluta');
@@ -228,10 +233,10 @@ async function skrivKod(page, kod) {
     await page.waitForSelector('#aktiv-fack-pill');
     await click('.skann-ikoner [data-akt="visa-manuell"]', 'Scanna 123 igen');
     await click('.skann-ikoner [data-akt="visa-manuell"]', 'Manuell Stäng');
-    await click('[data-akt="oppna-meny"]', 'Scanna hamburger');
-    await page.waitForSelector('#meny-sheet');
-    await click('#meny-sheet [data-akt="stang-meny"]', 'Stäng meny');
-    await click('#bottenmeny >> text=Avsluta', 'Scanna Avsluta');
+    await click('#bottenmeny [data-akt="mer"]', 'Scanna Mer');
+    await page.waitForSelector('#mer-skarm');
+    await click('#bottenmeny [data-akt="hem"]', 'Mer till Hem');
+    await hem();
     await hem();
 
     await click('.synk-prick', 'sync pill');
@@ -240,10 +245,9 @@ async function skrivKod(page, kod) {
     await page.waitForTimeout(400);
     await click('#synk-ruta [data-akt="synk-stang"]', 'Synk Stäng');
 
-    await click('[data-akt="oppna-meny"]', 'hem hamburger');
-    await page.waitForSelector('#meny-sheet');
+    await click('#bottenmeny [data-akt="mer"]', 'hem Mer');
+    await page.waitForSelector('#mer-skarm');
     const meny = [
-      ['hem', 'meny Hem'],
       ['ta-ut', 'meny Ta ut'],
       ['sok', 'meny Sök'],
       ['start-inventering', 'meny Inventering'],
@@ -254,9 +258,9 @@ async function skrivKod(page, kod) {
     ];
     for (const [akt, label] of meny) {
       await hem();
-      await click('[data-akt="oppna-meny"]', 'öppna meny för ' + label);
-      await page.waitForSelector('#meny-sheet');
-      await click('#meny-sheet [data-akt="' + akt + '"]', label);
+      await click('#bottenmeny [data-akt="mer"]', 'öppna Mer för ' + label);
+      await page.waitForSelector('#mer-skarm');
+      await click('#mer-skarm [data-akt="' + akt + '"]', label);
       await page.waitForTimeout(250);
       if (akt === 'start-inventering') {
         await page.waitForSelector('.skann-skarm');
@@ -273,8 +277,8 @@ async function skrivKod(page, kod) {
     assert(await page.locator('#plock-lista .order[data-ordernr="50162301"]').count() === 1, 'Klar-sök filtrerar order');
     await page.fill('#lista-sok', '');
     await page.waitForTimeout(120);
-    const filter = page.locator('[data-akt="lada-filter"]').first();
-    if (await filter.count()) await click('[data-akt="lada-filter"]', 'Klar filterpill');
+    const filter = page.locator('[data-akt="klar-filter-rensa"]').first();
+    if (await filter.count()) await click('[data-akt="klar-filter-rensa"]', 'Klar filterpill');
     await click('#plock-lista .order[data-ordernr="50162301"]', 'Klar orderkort');
     await page.waitForSelector('#plockorder');
     await click('#plockorder .plock-rad', 'Plockvy checkbox');
@@ -342,13 +346,16 @@ async function skrivKod(page, kod) {
     await click('[data-akt="hem"]', 'Sök tillbaka');
     await hem();
 
-    await click('#hem-skarm [data-auth="admin"]', 'hem Admin');
+    await click('#bottenmeny [data-akt="mer"]', 'Mer för Admin');
+    await page.waitForSelector('#mer-skarm [data-auth="admin"]');
+    await click('#mer-skarm [data-auth="admin"]', 'hem Admin');
     await page.waitForSelector('#admin-rensa');
     await click('#rensa-plocklogg', 'Admin rensa-kryss');
     await click('[data-auth="rensa-timme"]', 'Rensa senaste timmen');
     await page.waitForSelector('#rensa-bekrafta');
     await click('[data-auth="rensa-nej"]', 'Rensa Avbryt');
     await click('[data-auth="stang-admin"]', 'Admin Tillbaka');
+    if (await page.locator('#bottenmeny >> text=Hem').count()) await page.click('#bottenmeny >> text=Hem');
     await page.waitForSelector('#hem-skarm');
 
     await click('#hem-skarm >> text=Inställningar', 'hem Inställningar');
@@ -362,7 +369,9 @@ async function skrivKod(page, kod) {
     await click('.tillbaka[data-akt="hem"]', 'Inställningar tillbaka');
     await hem();
 
-    await click('#hem-skarm [data-akt="byt-operator"]', 'hem användarpill');
+    await click('#bottenmeny [data-akt="mer"]', 'Mer för operatör');
+    await page.waitForSelector('#mer-skarm [data-akt="byt-operator"]');
+    await click('#mer-skarm [data-akt="byt-operator"]', 'hem användarpill');
     await page.waitForTimeout(200);
     if (await page.locator('#operator-namn').count()) {
       await click('[data-akt="hem"], .tillbaka', 'operatör tillbaka');
