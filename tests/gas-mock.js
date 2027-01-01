@@ -93,6 +93,7 @@ function wrapSheet(store, data) {
     setFrozenRows(n) { data.frozen = n; },
     hideSheet() { data.hidden = true; },
     deleteRow(n) { data.rows.splice(n - 1, 1); },
+    clear() { data.rows = []; return this; },
   };
 }
 
