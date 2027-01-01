@@ -309,7 +309,15 @@ function ritaCode39(text, { vertical = false, module = 3, height = 90 } = {}) {
       await page.waitForTimeout(950);
       await manuell(page, '816');
       await page.waitForFunction(() => /Aktivt fack 816/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));
-      assert(true, 'vanlig numerisk fackkod 816 fungerar fortfarande');
+      assert(true, 'manuell numerisk fackkod 816 fungerar fortfarande via Skriv nr');
+
+      await page.waitForFunction(() => document.querySelectorAll('#skann-ok.visa').length === 0, { timeout: 3000 });
+      const foreKil = await page.locator('#aktiv-fack-pill').textContent();
+      await kilSkanna(page, '801');
+      await page.waitForTimeout(400);
+      assert((await page.locator('#aktiv-fack-pill').textContent()) === foreKil, 'kil/kamera utan W-prefix byter inte fack');
+      assert(await page.locator('#skann-ok.visa').count() === 0, 'kil utan W-prefix ger ingen fackbekräftelse');
+      assert(await page.locator('#redan-notis').count() === 0, 'kil utan W-prefix ger ingen notis');
 
       await manuell(page, 'Banan');
       await page.waitForFunction(() => /Aktivt fack Banan/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));

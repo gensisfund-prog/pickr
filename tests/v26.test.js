@@ -337,6 +337,7 @@ function kameraMockScript({ zoom }) {
       await page.waitForSelector('.skann-skarm');
       await manuell(page, '801');
       await page.waitForSelector('#aktiv-fack-pill');
+      assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 801'), 'manuell 801 via Skriv nr sätter fack');
       await manuell(page, '8112601');
       await page.waitForFunction(() => /1 skannade/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));
       await manuell(page, '8112601');

@@ -43,6 +43,18 @@ async function skrivKod(page, kod) {
   }, { timeout: 6000 });
 }
 
+async function kilSkanna(page, kod) {
+  await page.evaluate(() => {
+    const kil = document.getElementById('kil');
+    if (kil) {
+      kil.value = '';
+      kil.focus();
+    }
+  });
+  await page.keyboard.type(String(kod));
+  await page.keyboard.press('Enter');
+}
+
 (async () => {
   let playwright;
   try { playwright = require('playwright'); }
@@ -174,6 +186,30 @@ async function skrivKod(page, kod) {
 
     await page.click('#bottenmeny >> text=Scanna');
     await page.waitForSelector('.skann-skarm');
+
+    const fore = await page.locator('#fack-id').textContent().catch(() => '');
+    for (const bare of ['1', '2', '3']) {
+      await kilSkanna(page, bare);
+      await page.waitForTimeout(250);
+      assert(await page.locator('#skann-ok.visa').count() === 0, 'QR/kil ' + bare + ' ger ingen bekräftelse');
+      assert(await page.locator('#redan-notis').count() === 0, 'QR/kil ' + bare + ' ger ingen notis');
+      assert((await page.locator('#fack-id').textContent()) === fore, 'QR/kil ' + bare + ' ändrar inte fack');
+    }
+    await kilSkanna(page, 'W1');
+    await page.waitForFunction(() => /Aktivt fack 1/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''), { timeout: 4000 });
+    assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 1'), 'W1 blir fack 1');
+    await kilSkanna(page, 'W40');
+    await page.waitForFunction(() => /Aktivt fack 40/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''), { timeout: 4000 });
+    assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 40'), 'W40 blir fack 40');
+    await kilSkanna(page, '*W816*');
+    await page.waitForFunction(() => /Aktivt fack 816/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''), { timeout: 4000 });
+    assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 816'), '*W816* blir fack 816');
+    await page.click('[data-akt="visa-manuell"]');
+    await page.fill('#manuell-kod', '12');
+    await page.click('[data-akt="manuell-skicka"]');
+    await page.waitForFunction(() => /Aktivt fack 12/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''), { timeout: 4000 });
+    assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 12'), 'manuell 12 via Skriv nr accepteras');
+
     await page.click('[data-akt="visa-manuell"]');
     await page.fill('#manuell-kod', '801');
     await page.click('[data-akt="manuell-skicka"]');
