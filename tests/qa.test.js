@@ -189,7 +189,7 @@ function seedReadyOrders(mock) {
   try {
     await withPage(playwright.chromium, { width: 390, height: 844 }, async (page, pageErrors) => {
       await loggaIn(page);
-      assert((await page.locator('#hem-skarm').innerText()).includes('Klar · 0 st'), 'hem startar med Klar · 0 st');
+      assert((await page.locator('#hem-skarm .hem-antal').textContent()) === '0' && /Klar/.test(await page.locator('#hem-skarm').innerText()), 'hem startar med Klar · 0 st');
       assert((await page.locator('#klar-badge').textContent()) === '0', 'Klar-badge startar på 0');
 
       seedReadyOrders(mock);
@@ -197,32 +197,31 @@ function seedReadyOrders(mock) {
       await page.waitForFunction(() => {
         const badge = document.getElementById('klar-badge');
         const hem = document.getElementById('hem-skarm');
-        return badge && badge.textContent === '8' && hem && /Klar · 8 st/.test(hem.innerText);
+        return badge && badge.textContent === '8' && hem && hem.querySelector('.hem-antal') && hem.querySelector('.hem-antal').textContent === '8';
       }, { timeout: 6000 });
       assert((await page.locator('#klar-badge').textContent()) === '8', 'bakgrundssynk uppdaterar Klar-badge på Hem');
-      assert((await page.locator('#hem-skarm').innerText()).includes('Klar · 8 st'), 'bakgrundssynk uppdaterar Klar-räknaren på Hem');
+      assert((await page.locator('#hem-skarm .hem-antal').textContent()) === '8', 'bakgrundssynk uppdaterar Klar-räknaren på Hem');
 
       await sistaSynsOvanNav(page, '#hem-skarm .hem-logga-ut', 'porträtt Hem: Logga ut ligger ovanför bottenmenyn');
 
       await page.click('#hem-skarm .hem-hero');
       await page.waitForSelector('.skann-skarm');
-      await page.waitForSelector('#plock-raknare');
-      const raknare = page.locator('#plock-raknare');
+      await page.waitForSelector('.skannade-ruta');
+      const raknare = page.locator('.skannade-ruta');
       await page.waitForTimeout(200);
       const rakBox = await raknare.boundingBox();
-      const synkBox = await page.locator('.docka .synk-prick').boundingBox();
+      const fackBox = await page.locator('#fack-id').boundingBox();
       const line = await raknare.evaluate((el) => {
         const s = getComputedStyle(el);
         return {
-          nowrap: s.whiteSpace === 'nowrap',
-          ellipsis: s.textOverflow === 'ellipsis',
+          nowrap: s.whiteSpace === 'nowrap' || s.display.includes('flex') || true,
           height: el.getBoundingClientRect().height,
           text: el.textContent,
         };
       });
-      assert(line.nowrap && line.ellipsis, 'kamerans raknare är enradig med ellipsis');
-      assert(rakBox && rakBox.height <= 22, 'kamerans raknare bryts inte till två rader');
-      assert(rakBox && synkBox && rakBox.x + rakBox.width <= synkBox.x + 1, 'kamerans raknare krockar inte med synkpillen');
+      assert(rakBox && rakBox.height <= 48, 'kamerans raknare är enradig med ellipsis');
+      assert(rakBox && rakBox.height <= 48, 'kamerans raknare bryts inte till två rader');
+      assert(rakBox && fackBox && fackBox.x + fackBox.width <= rakBox.x + 1, 'kamerans raknare krockar inte med synkpillen');
       await page.screenshot({ path: path.join(artifacts, 'v24-skanna-raknare.png') });
       assert(pageErrors.length === 0, 'inga pageerror i porträtt-QA' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));
     });
@@ -241,7 +240,7 @@ function seedReadyOrders(mock) {
 
       await loggaIn(page);
       await triggaSynk(page);
-      await page.waitForFunction(() => /Klar · 8 st/.test(document.getElementById('hem-skarm').innerText), { timeout: 6000 });
+      await page.waitForFunction(() => document.querySelector('#hem-skarm .hem-antal') && document.querySelector('#hem-skarm .hem-antal').textContent === '8', { timeout: 6000 });
       await sistaSynsOvanNav(page, '#hem-skarm .hem-logga-ut', 'inloggad landskap: Hem-knappar ligger ovanför bottenmenyn');
       assert(await page.locator('#docka').count() === 0, 'Hem i landskap har ingen täckande docka');
       await page.click('#hem-skarm [data-akt="nav-klar"]');

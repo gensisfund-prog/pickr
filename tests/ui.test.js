@@ -718,7 +718,7 @@ async function bottenKnappar(page) {
     await page.waitForSelector('#plockorder');
     assert(await page.locator('#plockorder').count() === 1, 'klick på klar-order öppnar plockorder');
     assert(/5016\s*2301/.test(await page.locator('#plock-ordernr').textContent()), 'plockvyn visar ordernumret');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '0 / 3', 'plockvyn startar på 0 / 3');
+    assert(/0\s*\/\s*3/.test(await page.locator('#plock-bock-raknare').textContent()), 'plockvyn startar på 0 / 3');
     assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 801' }).count() === 1, 'plockvyn grupperar Fack 801');
     assert(await page.locator('.plock-fackrubrik', { hasText: 'Fack 802' }).count() === 1, 'plockvyn grupperar Fack 802');
     assert(await page.locator('.plock-fackgrupp', { hasText: 'Fack 801' }).locator('.plock-rad', { hasText: '8111001' }).count() === 1, 'rad visar Fack 801 · -10');
@@ -731,12 +731,12 @@ async function bottenKnappar(page) {
     await rader.nth(0).click();
     assert(await rader.nth(0).locator('.plock-kryss.checked').count() === 1, 'första raden visar ✓');
     assert((await rader.nth(0).locator('.plock-kryss').textContent()) === '✓', 'kryssrutan visar bock');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '1 / 3', 'räknaren går till 1 / 3');
+    assert(/1\s*\/\s*3/.test(await page.locator('#plock-bock-raknare').textContent()), 'räknaren går till 1 / 3');
     assert(await page.locator('[data-akt="plockorder-plocka"]').isDisabled(), 'Plockad förblir låst efter en bock');
     await rader.nth(1).click();
     await rader.nth(2).click();
     assert(await page.locator('.plock-kryss.checked').count() === 3, 'alla tre rader visar ✓');
-    assert((await page.locator('#plock-bock-raknare').textContent()) === '3 / 3', 'räknaren går till 3 / 3');
+    assert(/3\s*\/\s*3/.test(await page.locator('#plock-bock-raknare').textContent()), 'räknaren går till 3 / 3');
     assert(await page.locator('[data-akt="plockorder-plocka"]').isEnabled(), 'Plockad låses upp när alla rader är bockade');
 
     await page.evaluate(() => {
@@ -875,7 +875,7 @@ async function bottenKnappar(page) {
         return { track: track.width, fill: bar.width, bg: getComputedStyle(fill).backgroundColor };
       });
       assert(progressHalv.fill > progressHalv.track * 0.4 && progressHalv.fill < progressHalv.track * 0.6, 'progressbaren visar grön fyllnad vid 1 / 2');
-      assert(progressHalv.bg === 'rgb(15, 95, 107)' || progressHalv.bg === 'rgb(15, 122, 69)', 'progressfyllnaden är smaragdgrön');
+      assert(progressHalv.bg === 'rgb(125, 205, 192)' || progressHalv.bg === 'rgb(15, 122, 69)', 'progressfyllnaden är smaragdgrön');
       assert((await page.locator('[data-akt="plockorder-plocka"]').textContent()).includes('skiva kvar'), 'Plockad visar kvarvarande skivor');
       await page.screenshot({ path: path.join(artifacts, 'v24-plockvy-bockad.png') });
       await page.locator('#plockorder .plock-rad').nth(0).click();

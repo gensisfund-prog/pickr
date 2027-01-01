@@ -135,9 +135,9 @@ async function skrivKod(page, kod) {
     await page.click('#bottenmeny >> text=Klar');
     await page.waitForSelector('#klar-filter');
     const klarText = await page.locator('#plock-lista').innerText();
-    assert(/2400 S/.test(await page.locator('#app').innerText()), 'Klar visar lådstorlek');
+    assert(/240 S/.test(await page.locator('#app').innerText()), 'Klar visar lådstorlek');
     assert(await page.locator('[data-akt="klar-filter-langd"]').count() >= 2, 'längdfilter kommer från datan');
-    await page.click('[data-akt="klar-filter-langd"][data-id="2400"]');
+    await page.click('[data-akt="klar-filter-langd"][data-id="240"]');
     await page.click('[data-akt="klar-filter-klass"][data-id="S"]');
     const filtrerad = await page.locator('#plock-lista .order').count();
     assert(filtrerad >= 1, 'kombinerat filter 2400 + S visar träff');
@@ -152,7 +152,7 @@ async function skrivKod(page, kod) {
       await order.click();
       await page.waitForSelector('#plockorder');
       const plockText = await page.locator('#plockorder').innerText();
-      assert(/2400/.test(plockText), 'Plockvy visar lådstorlek');
+      assert(/240 S/.test(plockText), 'Plockvy visar lådstorlek');
       assert(await page.locator('.plock-rad.bakpanel').count() >= 1, 'bakpanel är lila i Plockvy');
       assert(/2400\s*×\s*600|2400 × 600/.test(plockText), 'Plockvy visar mått');
       await page.screenshot({ path: path.join(artifacts, 'v27-plockvy.png') });
@@ -209,6 +209,8 @@ async function skrivKod(page, kod) {
     await page.waitForSelector('#redan-notis', { timeout: 3000 });
     assert(await page.locator('#skann-ok.visa').count() === 0, 'dubblett visar inte den gröna bocken');
 
+    await page.click('#bottenmeny >> text=Hem');
+    await page.waitForSelector('#hem-skarm');
     await page.screenshot({ path: path.join(artifacts, 'v27-hem.png') });
   } catch (err) {
     failed += 1;
