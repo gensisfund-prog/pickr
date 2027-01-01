@@ -1,14 +1,15 @@
-const SKAL = 'fack-skal-v26';
+const SKAL = 'fack-skal-v27';
 const FILER = [
   './',
   './index.html',
-  './app.css?v=26',
-  './app.js?v=26',
-  './torch-auto.js?v=26',
+  './app.css?v=27',
+  './app.js?v=27',
+  './torch-auto.js?v=27',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
   './icon-180.png',
+  './vendor/zxing/zxing_reader.wasm',
 ];
 
 self.addEventListener('install', (event) => {

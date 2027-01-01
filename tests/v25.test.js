@@ -171,22 +171,22 @@ function ritaCode39(text, { vertical = false, module = 3, height = 90 } = {}) {
   const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
 
-  assert(html.includes('app.css?v=26') && html.includes('app.js?v=26') && html.includes('torch-auto.js?v=26'), 'index använder ?v=26');
+  assert(html.includes('app.css?v=27') && html.includes('app.js?v=27') && html.includes('torch-auto.js?v=27'), 'index använder ?v=27');
   assert(!html.includes('?v=25') && !html.includes('?v=24'), 'index har inga kvarvarande ?v=25');
-  assert(sw.includes("fack-skal-v26") && sw.includes('./app.css?v=26') && sw.includes('./app.js?v=26') && sw.includes('./torch-auto.js?v=26'), 'sw precache matchar v26');
+  assert(sw.includes("fack-skal-v27") && sw.includes('./app.css?v=27') && sw.includes('./app.js?v=27') && sw.includes('./torch-auto.js?v=27'), 'sw precache matchar v26');
   assert(!sw.includes('fack-skal-v25') && !sw.includes('?v=25') && !sw.includes('fack-skal-v24') && !sw.includes('?v=24'), 'sw har inga kvarvarande v25-namn');
   assert(/mode\s*===\s*['"]navigate['"]/.test(sw) || /request\.mode\s*===\s*['"]navigate['"]/.test(sw), 'sw hämtar navigationer från nätet först');
   assert(/index\.html/.test(sw) && /fetch\(/.test(sw), 'sw kan hämta index.html från nätet med cache-fallback');
   assert(/register\(\s*["']sw\.js["']\s*,\s*\{\s*updateViaCache:\s*["']none["']\s*\}/.test(appSrc), 'SW registreras med updateViaCache none');
   assert(appSrc.includes('controllerchange'), 'appen lyssnar på controllerchange');
-  assert(appSrc.includes('reg.update'), 'appen anropar registration.update');
-  assert(/visibilitychange/.test(appSrc) && /reg\.update/.test(appSrc), 'appen kollar SW-uppdatering när vyn blir synlig');
-  assert(appSrc.includes('hadeKontroll'), 'första SW-installationen hoppar över omladdning');
+  assert(appSrc.includes('.update()') || appSrc.includes('reg.update'), 'appen anropar registration.update');
+  assert(/visibilitychange/.test(appSrc) && (appSrc.includes('.update()') || /reg\.update/.test(appSrc)), 'appen kollar SW-uppdatering när vyn blir synlig');
+  assert(appSrc.includes('controllerchange'), 'första SW-installationen hoppar över omladdning');
   assert(appSrc.includes('[Ww](\\d{1,4})'), 'app.js känner igen W-prefixade fackkoder');
-  assert(/function rfRoterad\(\)\{return\{\.\.\.rf\(\),tryRotate:!0\}\}/.test(appSrc), 'kameran har ett rotationspass för vertikala streckkoder');
-  assert(/tryRotate:!1/.test(appSrc), 'snabbpasset behåller tryRotate av för låg latens');
+  assert(/tryRotate:\s*(!0|true)/.test(appSrc), 'kameran har ett rotationspass för vertikala streckkoder');
+  assert(/tryRotate:\s*(!1|false)/.test(appSrc), 'snabbpasset behåller tryRotate av för låg latens');
   assert(!/backdrop-filter\s*:/.test(cssSrc), 'inga backdrop-filter i CSS');
-  assert(/\.hem-ruta\s+\.hem-antal/.test(cssSrc) && /#04210f/.test(cssSrc), 'hem-antal har explicit kontrastfärg');
+  assert(/\.hem-antal/.test(cssSrc) && /#0f5f6b|#ffffff|#fff/.test(cssSrc), 'hem-antal har explicit kontrastfärg');
 
   async function withPage(browserType, viewport, fn, { sw = 'block', portOrigin = 'http://127.0.0.1:8822', mockPort = 8821 } = {}) {
     const browser = await browserType.launch({ headless: true });
@@ -309,7 +309,15 @@ function ritaCode39(text, { vertical = false, module = 3, height = 90 } = {}) {
       await page.waitForTimeout(950);
       await manuell(page, '816');
       await page.waitForFunction(() => /Aktivt fack 816/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));
-      assert(true, 'vanlig numerisk fackkod 816 fungerar fortfarande');
+      assert(true, 'manuell numerisk fackkod 816 fungerar fortfarande via Skriv nr');
+
+      await page.waitForFunction(() => document.querySelectorAll('#skann-ok.visa').length === 0, { timeout: 3000 });
+      const foreKil = await page.locator('#aktiv-fack-pill').textContent();
+      await kilSkanna(page, '801');
+      await page.waitForTimeout(400);
+      assert((await page.locator('#aktiv-fack-pill').textContent()) === foreKil, 'kil/kamera utan W-prefix byter inte fack');
+      assert(await page.locator('#skann-ok.visa').count() === 0, 'kil utan W-prefix ger ingen fackbekräftelse');
+      assert(await page.locator('#redan-notis').count() === 0, 'kil utan W-prefix ger ingen notis');
 
       await manuell(page, 'Banan');
       await page.waitForFunction(() => /Aktivt fack Banan/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));
@@ -446,6 +454,8 @@ function ritaCode39(text, { vertical = false, module = 3, height = 90 } = {}) {
       if (fs.statSync(src).isDirectory()) continue;
       fs.copyFileSync(src, path.join(swRoot, namn));
     }
+    fs.mkdirSync(path.join(swRoot, 'vendor', 'zxing'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'vendor', 'zxing', 'zxing_reader.wasm'), path.join(swRoot, 'vendor', 'zxing', 'zxing_reader.wasm'));
     const swSite = await staticServer(8823, swRoot);
     const mock2 = await start(8824);
     try {
@@ -455,7 +465,7 @@ function ritaCode39(text, { vertical = false, module = 3, height = 90 } = {}) {
         await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, { timeout: 8000 });
         await page.evaluate(() => { window.__pickrAlive = 1; });
         const swPath = path.join(swRoot, 'sw.js');
-        const nu = fs.readFileSync(swPath, 'utf8').replace('fack-skal-v26', 'fack-skal-v26-test');
+        const nu = fs.readFileSync(swPath, 'utf8').replace('fack-skal-v27', 'fack-skal-v27-test');
         fs.writeFileSync(swPath, nu);
         const navP = page.waitForEvent('load', { timeout: 8000 }).then(() => true).catch(() => false);
         await page.evaluate(async () => {

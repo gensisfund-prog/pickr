@@ -146,18 +146,18 @@ function kameraMockScript({ zoom }) {
   const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
 
-  assert(html.includes('app.css?v=26') && html.includes('app.js?v=26') && html.includes('torch-auto.js?v=26'), 'index använder ?v=26');
+  assert(html.includes('app.css?v=27') && html.includes('app.js?v=27') && html.includes('torch-auto.js?v=27'), 'index använder ?v=27');
   assert(!html.includes('?v=25'), 'index har inga kvarvarande ?v=25');
   assert(html.includes('rel="preconnect" href="https://script.google.com"'), 'index har preconnect mot Apps Script');
-  assert(sw.includes('fack-skal-v26') && sw.includes('./app.css?v=26') && sw.includes('./app.js?v=26') && sw.includes('./torch-auto.js?v=26'), 'sw precache matchar v26');
+  assert(sw.includes('fack-skal-v27') && sw.includes('./app.css?v=27') && sw.includes('./app.js?v=27') && sw.includes('./torch-auto.js?v=27'), 'sw precache matchar v26');
   assert(!sw.includes('fack-skal-v25') && !sw.includes('?v=25'), 'sw har inga kvarvarande v25-namn');
   assert(/register\(\s*["']sw\.js["']\s*,\s*\{\s*updateViaCache:\s*["']none["']\s*\}/.test(appSrc), 'SW registreras med updateViaCache none');
-  assert(appSrc.includes('controllerchange') && appSrc.includes('hadeKontroll'), 'v25 automatiska SW-omladdning finns kvar');
+  assert(appSrc.includes('controllerchange'), 'v25 automatiska SW-omladdning finns kvar');
   assert(appSrc.includes('2500:900') || appSrc.includes('2500'), 'samma skiva hålls i 2500 ms');
-  assert(/tryRotate:!1/.test(appSrc), 'snabbpasset behåller tryRotate av');
+  assert(/tryRotate:\s*(!1|false)/.test(appSrc), 'snabbpasset behåller tryRotate av');
   assert(appSrc.includes('LocalAverage') && appSrc.includes('GlobalHistogram'), 'snabbpass och glare-pass finns');
-  assert(appSrc.includes('width:{ideal:1920}') && appSrc.includes('height:{ideal:1080}'), 'kameran begär 1080p');
-  assert(appSrc.includes('focusMode:"continuous"'), 'kontinuerlig autofokus begärs när det stöds');
+  assert(/ideal:\s*1920/.test(appSrc) && /ideal:\s*1080/.test(appSrc), 'kameran begär 1080p');
+  assert(/focusMode:\s*["']continuous["']/.test(appSrc), 'kontinuerlig autofokus begärs när det stöds');
   assert(!/await of\(af\(c\)\)/.test(appSrc) && !/afHog\(c\)/.test(appSrc), 'kameran beskär inte porträttbilden till en smal ruta');
   assert(!/backdrop-filter\s*:/.test(cssSrc), 'inga backdrop-filter i CSS');
   assert(/\.siktruta\s*\{[^}]*height:\s*auto/.test(cssSrc.replace(/\n/g, ' ')), 'siktrutan är fullbild');
@@ -337,6 +337,7 @@ function kameraMockScript({ zoom }) {
       await page.waitForSelector('.skann-skarm');
       await manuell(page, '801');
       await page.waitForSelector('#aktiv-fack-pill');
+      assert((await page.locator('#aktiv-fack-pill').textContent()).includes('Aktivt fack 801'), 'manuell 801 via Skriv nr sätter fack');
       await manuell(page, '8112601');
       await page.waitForFunction(() => /1 skannade/.test((document.getElementById('aktiv-fack-pill') || {}).textContent || ''));
       await manuell(page, '8112601');

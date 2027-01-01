@@ -8,10 +8,14 @@
 var KALKYL_ID = '';
 
 const KOLUMNER_FACK = ['tid', 'fack', 'ordernr', 'pos', 'id', 'serienr', 'status', 'uttagen_tid', 'flagga'];
-const KOLUMNER_PLOCK = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', 'lada', 'tid', 'plockad_av', 'plockad_tid', 'plockad_iso'];
+const KOLUMNER_PLOCK = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', 'lada', 'tid', 'plockad_av', 'plockad_tid', 'plockad_iso', 'beskrivning', 'langd', 'bredd'];
+const KOLUMNER_PLOCK_V26 = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', 'lada', 'tid', 'plockad_av', 'plockad_tid', 'plockad_iso'];
 const KOLUMNER_PLOCK_FORE = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', 'lada', 'tid'];
 const KOLUMNER_PLOCK_GAMLA = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'tid'];
-const KOLUMNER_LOGG = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack'];
+const KOLUMNER_LOGG = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack', 'start_iso', 'sekunder', 'skivor'];
+const KOLUMNER_LOGG_V26 = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack'];
+const PICKR_BACKEND = 27;
+const BATCH_TAK = 25;
 const KOLUMNER_MAPP = ['serienr', 'id', 'ordernr', 'pos', 'tid'];
 const KOLUMNER_ANVANDARE = ['id', 'namn', 'roll', 'typ', 'status', 'salt', 'kod_hash', 'kod_lookup', 'skapad', 'uppdaterad'];
 const KOLUMNER_SESSION = ['token_hash', 'user_id', 'skapad', 'expires'];
@@ -196,20 +200,31 @@ function dubblettMeddelande(traffar) {
   )).join(' ');
 }
 
+function giltigFackKod(fack) {
+  const s = lasText(fack);
+  if (!s || s.length > 20) return false;
+  if (/^banan$/i.test(s)) return true;
+  return /^(?:W)?[A-Za-z]?\d{1,6}$/i.test(s);
+}
+
+function giltigSerie(serienr) {
+  return /^\d{7}$/.test(lasText(serienr));
+}
+
 function laggIn(rader, input, nu) {
   const fack = lasText(input && input.fack);
   const ordernr = lasText(input && input.ordernr);
   const pos = lasText(input && input.pos);
   const serienr = lasText(input && input.serienr);
   if (!fack) return felSvar('validering', 'Fack saknas.');
-  if (fack.length > 200) return felSvar('validering', 'Fack-koden är för lång.');
+  if (!giltigFackKod(fack)) return felSvar('validering', 'Facket måste vara ett nummer, W-kod eller Banan.');
   const utanLista = !ordernr && !pos;
   const id = utanLista ? '' : byggId(ordernr, pos);
   if (!utanLista && !id) {
     return felSvar('validering', 'Numret måste vara 8 siffror, bindestreck och position med 2 eller 3 siffror.');
   }
   if (!serienr) return felSvar('validering', 'Serienummer saknas.');
-  if (serienr.length > 200) return felSvar('validering', 'Serienumret är för långt.');
+  if (!giltigSerie(serienr)) return felSvar('validering', 'Serienumret ska vara 7 siffror.');
   const inne = (rader || []).filter((r) => lasText(r.status) === 'i fack' && lasText(r.serienr) === serienr);
   if (inne.length) {
     const befintlig = inne[0];
@@ -502,6 +517,8 @@ function lasFabrikRad(line) {
     id: `${m[1]}-${m[2]}`,
     serienr: m[3],
     beskrivning: dim ? dim[1] : mitt,
+    langd: dim ? dim[2].replace(',', '.') : '',
+    bredd: dim ? dim[3].replace(',', '.') : '',
     vask: /^ja$/i.test(m[6]) ? 'Ja' : 'Nej',
     lada: '',
     ladaKort: '',
@@ -769,6 +786,8 @@ function fyllOrder(order, lager) {
       id: rad.id || byggId(order.ordernr, rad.pos),
       serienr: rad.serienr || '',
       beskrivning: rad.beskrivning || '',
+      langd: rad.langd || '',
+      bredd: rad.bredd || '',
       vask: arVaskJa(rad.vask),
       iFack,
       fack,
@@ -804,8 +823,7 @@ function fyllOrder(order, lager) {
   let klass = 'ej';
   if (plockad) klass = 'klar';
   else if (!okand && endastVask) {
-    if (inne === positioner.length) klass = 'klar';
-    else if (inne > 0) klass = 'delvis';
+    klass = 'klar';
   } else if (!okand && krav.length > 0 && krav.every((p) => p.iFack)) klass = 'klar';
   else if (inne > 0) klass = 'delvis';
   const lada = order.lada || '';
@@ -879,6 +897,8 @@ function plockstatus(plock, lager) {
           id: byggId(ordernr, pos),
           serienr: lasText(rad.serienr),
           beskrivning: lasText(rad.beskrivning),
+          langd: lasText(rad.langd),
+          bredd: lasText(rad.bredd),
           vask: lasText(rad.vask),
         });
       }
@@ -943,6 +963,14 @@ function plockaOrder(lager, plock, input) {
     rad.plockad_tid = tid;
     rad.plockad_iso = iso;
   }
+  const startIso = lasText(input && (input.startIso || input.start_iso));
+  let sekunder = '';
+  if (startIso && iso) {
+    const a = Date.parse(startIso);
+    const b = Date.parse(iso);
+    if (!isNaN(a) && !isNaN(b) && b >= a) sekunder = String(Math.round((b - a) / 1000));
+  }
+  const skivor = (order.positioner || []).filter((p) => !p.vask).length;
   return {
     ok: true,
     logg: {
@@ -952,6 +980,9 @@ function plockaOrder(lager, plock, input) {
       handelse: 'PLOCKAD',
       operator,
       fack: fack.join(', '),
+      start_iso: startIso,
+      sekunder: sekunder,
+      skivor: String(skivor),
     },
   };
 }
@@ -1009,6 +1040,8 @@ function giltigaPlockrader(rader) {
         vask: arVaskJa(rad.vask) ? 'Ja' : (lasText(rad.vask) ? 'Nej' : ''),
         lada: lasText(rad.lada),
         beskrivning: lasText(rad.beskrivning),
+        langd: lasText(rad.langd),
+        bredd: lasText(rad.bredd),
       });
     } else if (giltigOrdernr(ordernr)) {
       ut.push({
@@ -1019,6 +1052,8 @@ function giltigaPlockrader(rader) {
         vask: '',
         lada: lasText(rad.lada),
         beskrivning: lasText(rad.beskrivning),
+        langd: lasText(rad.langd),
+        bredd: lasText(rad.bredd),
       });
     } else {
       return { ok: false, message: 'Ogiltig rad i plocklistan.' };
@@ -1167,7 +1202,12 @@ function kravInloggning(action) {
     || action === 'startInventering'
     || action === 'sparaInventering'
     || action === 'taUt'
-    || action === 'rensaSenasteTimmen';
+    || action === 'rensaSenasteTimmen'
+    || action === 'rensaPlocklista'
+    || action === 'angraRensaPlocklista'
+    || action === 'rensaFack'
+    || action === 'historikStats'
+    || action === 'synk';
 }
 
 function hanteraBegaran(data, metod) {
@@ -1194,6 +1234,10 @@ function hanteraBegaran(data, metod) {
   if (action === 'bytNamnAdmin') return kravAdmin() || goraBytNamnAdmin(data);
   if (action === 'arkiveraPlocklogg') return kravAdmin() || goraArkiveraPlocklogg();
   if (action === 'rensaSenasteTimmen') return kravAdmin() || goraRensaSenasteTimmen(data);
+  if (action === 'rensaPlocklista') return kravAdmin() || goraRensaPlocklista(data);
+  if (action === 'angraRensaPlocklista') return kravAdmin() || goraAngraRensaPlocklista();
+  if (action === 'rensaFack') return kravAdmin() || goraRensaFack(data);
+  if (action === 'historikStats') return kravAdmin() || goraHistorikStats(data);
   return hantera(data);
 }
 
@@ -1212,6 +1256,8 @@ function hantera(data) {
   if (action === 'plockaOrder') return goraPlocka(data);
   if (action === 'sparaInventering') return goraInventering(data);
   if (action === 'angraPlock') return goraAngra(data);
+  if (action === 'angraScan') return goraAngraScan(data);
+  if (action === 'synk') return goraSynk(data);
   return { ok: false, code: 'okand', message: 'Okänd åtgärd.' };
 }
 
@@ -1224,7 +1270,8 @@ function ping() {
     namn: ss.getName(),
     blad: fack.getName(),
     rader: Math.max(0, fack.getLastRow() - 1),
-    plockrader: Math.max(0, plock.getLastRow() - 1)
+    plockrader: Math.max(0, plock.getLastRow() - 1),
+    backend: typeof PICKR_BACKEND !== 'undefined' ? PICKR_BACKEND : 26
   };
 }
 
@@ -1284,6 +1331,22 @@ function sakerstallRubriker(blad, kolumner) {
     blad.getRange(1, 1, 1, kolumner.length).setValues([kolumner]);
     headers = kolumner.slice();
   }
+  var v26 = typeof KOLUMNER_PLOCK_V26 !== 'undefined' ? KOLUMNER_PLOCK_V26 : [];
+  var arV26 = kolumner === KOLUMNER_PLOCK && v26.length && v26.every(function (namn, i) {
+    return headers[i] === namn;
+  }) && headers[v26.length] !== 'beskrivning';
+  if (arV26) {
+    blad.getRange(1, 1, 1, kolumner.length).setValues([kolumner]);
+    headers = kolumner.slice();
+  }
+  var loggV26 = typeof KOLUMNER_LOGG_V26 !== 'undefined' ? KOLUMNER_LOGG_V26 : [];
+  var arLoggV26 = kolumner === KOLUMNER_LOGG && loggV26.length && loggV26.every(function (namn, i) {
+    return headers[i] === namn;
+  }) && headers[loggV26.length] !== 'start_iso';
+  if (arLoggV26) {
+    blad.getRange(1, 1, 1, kolumner.length).setValues([kolumner]);
+    headers = kolumner.slice();
+  }
   for (var i = 0; i < kolumner.length; i++) {
     if (headers[i] !== kolumner[i]) {
       throw new Error('Rubrikerna ska vara: ' + kolumner.join(', ') + '. Nu står det: ' + headers.join(', '));
@@ -1324,7 +1387,8 @@ function skrivLogg(ss, logg) {
   var blad = hamtaLoggBlad(ss);
   var row = blad.getLastRow() + 1;
   blad.getRange(row, 1, 1, KOLUMNER_LOGG.length).setNumberFormat('@').setValues([[
-    logg.tid, logg.plocklistenr || '', logg.ordernr, logg.handelse, logg.operator, logg.fack || ''
+    logg.tid, logg.plocklistenr || '', logg.ordernr, logg.handelse, logg.operator, logg.fack || '',
+    logg.start_iso || '', logg.sekunder || '', logg.skivor || ''
   ]]);
 }
 
@@ -1486,7 +1550,7 @@ function goraSparaPlock(data) {
   }
   var varden = koll.rader.map(function (rad, i) {
     var sparad = plockade[rad.ordernr] || { av: '', tid: '', iso: '' };
-    return [String(i + 1), rad.id, rad.ordernr, rad.pos, rad.serienr || '', rad.vask || '', rad.lada || '', tid, sparad.av, sparad.tid, sparad.iso];
+    return [String(i + 1), rad.id, rad.ordernr, rad.pos, rad.serienr || '', rad.vask || '', rad.lada || '', tid, sparad.av, sparad.tid, sparad.iso, rad.beskrivning || '', rad.langd || '', rad.bredd || ''];
   });
   blad.getRange(2, 1, varden.length, bredd).setNumberFormat('@').setValues(varden);
   return goraPlockstatus();
@@ -1528,7 +1592,10 @@ function publikLogg(rad) {
     ordernr: lasText(rad.ordernr),
     handelse: lasText(rad.handelse),
     operator: lasText(rad.operator),
-    fack: lasText(rad.fack)
+    fack: lasText(rad.fack),
+    start_iso: lasText(rad.start_iso),
+    sekunder: lasText(rad.sekunder),
+    skivor: lasText(rad.skivor)
   };
 }
 
@@ -1575,7 +1642,7 @@ function skrivLoggRader(blad, rader) {
   if (!rader.length) return;
   var start = blad.getLastRow() + 1;
   var varden = rader.map(function (rad) {
-    return [rad.tid, rad.plocklistenr || '', rad.ordernr, rad.handelse, rad.operator, rad.fack || ''];
+    return [rad.tid, rad.plocklistenr || '', rad.ordernr, rad.handelse, rad.operator, rad.fack || '', rad.start_iso || '', rad.sekunder || '', rad.skivor || ''];
   });
   blad.getRange(start, 1, varden.length, KOLUMNER_LOGG.length).setNumberFormat('@').setValues(varden);
 }
@@ -1607,7 +1674,7 @@ function goraArkiveraPlocklogg() {
   }
   if (behall.length) {
     var kvar = behall.map(function (rad) {
-      return [rad.tid, rad.plocklistenr || '', rad.ordernr, rad.handelse, rad.operator, rad.fack || ''];
+      return [rad.tid, rad.plocklistenr || '', rad.ordernr, rad.handelse, rad.operator, rad.fack || '', rad.start_iso || '', rad.sekunder || '', rad.skivor || ''];
     });
     blad.getRange(2, 1, kvar.length, KOLUMNER_LOGG.length).setNumberFormat('@').setValues(kvar);
   }
@@ -1631,16 +1698,36 @@ function goraLaggInBatch(data) {
   var hoppade = [];
   var nu = nuTid();
   var lista = data.rader || [];
+  if (lista.length > BATCH_TAK) {
+    return { ok: false, code: 'validering', message: 'Högst ' + BATCH_TAK + ' skanningar per gång.' };
+  }
+  var nya = [];
   for (var i = 0; i < lista.length; i++) {
     var rad = lista[i] || {};
     var resultat = laggIn(rader, rad, rad.tid || nu);
     if (resultat.ok) {
-      skrivFackRad(blad, resultat.rad);
+      nya.push(resultat.rad);
       rader.push(resultat.rad);
       sparade.push(publik(resultat.rad));
     } else {
       hoppade.push(lasText(rad.serienr));
     }
+  }
+  if (nya.length) {
+    var start = blad.getLastRow() + 1;
+    var varden = nya.map(fackRadVarden);
+    blad.getRange(start, 1, varden.length, KOLUMNER_FACK.length).setNumberFormat('@').setValues(varden);
+  }
+  if (!AUTH_ANVANDARE) {
+    skrivLogg(hamtaKalkyl(), {
+      tid: nu,
+      plocklistenr: '',
+      ordernr: '',
+      handelse: 'INLAGG_UTAN_LOGIN',
+      operator: 'utloggad',
+      fack: String(sparade.length),
+      skivor: String(sparade.length)
+    });
   }
   return { ok: true, sparade: sparade, hoppade: hoppade };
 }
@@ -1652,18 +1739,23 @@ function goraSparaMappning(data) {
   for (var i = 0; i < gamla.length; i++) finns[gamla[i].serienr] = true;
   var tid = nuTid();
   var lista = data.rader || [];
-  var nya = 0;
+  if (lista.length > 200) {
+    return { ok: false, code: 'validering', message: 'För många mappningar i samma anrop.' };
+  }
+  var tillagg = [];
   for (var j = 0; j < lista.length; j++) {
     var rad = lista[j] || {};
     var serienr = lasText(rad.serienr);
     var id = byggId(rad.ordernr, rad.pos);
-    if (!serienr || !id || finns[serienr]) continue;
+    if (!giltigSerie(serienr) || !id || finns[serienr]) continue;
     finns[serienr] = true;
-    var row = blad.getLastRow() + 1;
-    blad.getRange(row, 1, 1, 5).setNumberFormat('@').setValues([[somText(serienr), id, rad.ordernr, rad.pos, rad.tid || tid]]);
-    nya++;
+    tillagg.push([somText(serienr), id, rad.ordernr, rad.pos, rad.tid || tid]);
   }
-  return { ok: true, nya: nya };
+  if (tillagg.length) {
+    var start = blad.getLastRow() + 1;
+    blad.getRange(start, 1, tillagg.length, 5).setNumberFormat('@').setValues(tillagg);
+  }
+  return { ok: true, nya: tillagg.length };
 }
 
 function goraFlaggaSaknas(data) {
@@ -1673,15 +1765,26 @@ function goraFlaggaSaknas(data) {
   var lista = data.sedda || [];
   for (var i = 0; i < lista.length; i++) sedda[lasText(lista[i])] = true;
   var fack = lasText(data.fack);
+  if (!giltigFackKod(fack)) return { ok: false, code: 'validering', message: 'Ogiltigt fack.' };
+  if (lista.length > 200) return { ok: false, code: 'validering', message: 'För många serienummer.' };
   var antal = 0;
+  var flaggor = [];
+  var last = blad.getLastRow();
+  if (last >= 2) flaggor = blad.getRange(2, 9, last - 1, 1).getValues();
+  var andrad = false;
   for (var j = 0; j < rader.length; j++) {
     var rad = rader[j];
     if (rad.fack !== fack || rad.status !== 'i fack' || !rad.serienr) continue;
     var flagga = sedda[rad.serienr] ? '' : 'saknas?';
     if ((rad.flagga || '') !== flagga) {
-      blad.getRange(rad.radnummer, 9).setValue(flagga);
+      var idx = rad.radnummer - 2;
+      if (idx >= 0 && idx < flaggor.length) flaggor[idx][0] = flagga;
+      andrad = true;
       if (flagga) antal++;
     }
+  }
+  if (andrad && flaggor.length) {
+    blad.getRange(2, 9, flaggor.length, 1).setNumberFormat('@').setValues(flaggor);
   }
   return { ok: true, antal: antal };
 }
@@ -1705,8 +1808,36 @@ function goraStart() {
     mappning: mappning,
     fack: Object.keys(fack),
     iFack: iFack,
-    plockade: plockade
+    plockade: plockade,
+    backend: typeof PICKR_BACKEND !== 'undefined' ? PICKR_BACKEND : 26
   };
+}
+
+function mappHash(mappning) {
+  var delar = [];
+  for (var i = 0; i < (mappning || []).length; i++) {
+    delar.push(lasText(mappning[i].serienr) + ':' + lasText(mappning[i].id));
+  }
+  delar.sort();
+  return hexFranBytes(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, delar.join('|'), Utilities.Charset.UTF_8)).slice(0, 16);
+}
+
+function goraSynk(data) {
+  var start = goraStart();
+  var hash = mappHash(start.mappning);
+  var klient = lasText(data && data.mappHash);
+  if (klient && klient === hash) start.mappning = null;
+  start.mappHash = hash;
+  var lista = {};
+  for (var i = 0; i < (start.plock || []).length; i++) {
+    var serie = lasText(start.plock[i].serienr);
+    if (serie) lista[serie] = true;
+  }
+  start.plockade = (start.plockade || []).filter(function (rad) {
+    return lista[lasText(rad.serienr)];
+  });
+  start.latt = true;
+  return start;
 }
 
 function goraPlocka(data) {
@@ -2203,24 +2334,59 @@ function loginForsokSvar(vantan) {
   };
 }
 
+function loginPrefixNyckel(kod) {
+  return 'login:pref:' + String(kod || '').slice(0, 2);
+}
+
+function loginGlobalNyckel() {
+  return 'login:global';
+}
+
+function loginSparVantan(nyckel, n, delad, golv) {
+  var forsok = lasLoginForsok(nyckel);
+  forsok.n = n;
+  var vantan = loginVantaSek(n, delad);
+  if (golv && vantan < golv) vantan = golv;
+  forsok.until = vantan ? Date.now() + vantan * 1000 : 0;
+  skrivLoginForsok(nyckel, forsok);
+  return vantan;
+}
+
 function goraLogin(data) {
   var spar = loginNyckel(data);
   var forsok = lasLoginForsok(spar.nyckel);
   var nu = Date.now();
+  var global = lasLoginForsok(loginGlobalNyckel());
   if (forsok.until && nu < forsok.until) {
     return loginForsokSvar(Math.max(1, Math.ceil((forsok.until - nu) / 1000)));
+  }
+  if (global.until && nu < global.until) {
+    return loginForsokSvar(Math.max(1, Math.ceil((global.until - nu) / 1000)));
   }
   var kod = lasText(data && data.kod).replace(/\s/g, '');
   if (!/^\d{6}$/.test(kod)) {
     return { ok: false, code: 'kod', message: 'Koden ska vara 6 siffror.' };
   }
+  var prefix = lasLoginForsok(loginPrefixNyckel(kod));
+  if (prefix.until && nu < prefix.until) {
+    return loginForsokSvar(Math.max(1, Math.ceil((prefix.until - nu) / 1000)));
+  }
   var anvandare = hittaAnvandareViaKod(kod);
   if (!anvandare || lasText(anvandare.status) === 'inaktiv') {
     forsok.n += 1;
+    prefix.n += 1;
+    global.n += 1;
     var vantan = loginVantaSek(forsok.n, spar.delad);
+    var prefixVanta = prefix.n >= 8 ? Math.min(30, 5 + (prefix.n - 8) * 2) : 0;
+    var globalVanta = global.n >= 25 ? (global.n >= 40 ? 20 : 8) : 0;
     forsok.until = vantan ? nu + vantan * 1000 : 0;
+    prefix.until = prefixVanta ? nu + prefixVanta * 1000 : 0;
+    global.until = globalVanta ? nu + globalVanta * 1000 : 0;
     skrivLoginForsok(spar.nyckel, forsok);
-    if (vantan) return loginForsokSvar(vantan);
+    skrivLoginForsok(loginPrefixNyckel(kod), prefix);
+    skrivLoginForsok(loginGlobalNyckel(), global);
+    var visa = Math.max(vantan, prefixVanta, globalVanta);
+    if (visa) return loginForsokSvar(visa);
     return { ok: false, code: 'kod', message: 'Fel kod.' };
   }
   CacheService.getScriptCache().remove(spar.nyckel);
@@ -2347,4 +2513,220 @@ function nyKodForstaAdmin() {
   raderaSessionerFor(admin.id);
   visaKodForAgare('Ny adminkod är skapad.', kod);
   return { ok: true };
+}
+
+function goraAngraScan(data) {
+  var serienr = lasText(data && data.serienr);
+  if (!giltigSerie(serienr)) return { ok: false, code: 'validering', message: 'Serienumret ska vara 7 siffror.' };
+  var ss = hamtaKalkyl();
+  var blad = hamtaFackBlad(ss);
+  var lager = lasRader(blad, KOLUMNER_FACK);
+  var typ = lasText(data && (data.typ || data.scanTyp));
+  var fran = lasText(data && data.fran);
+  var traff = null;
+  for (var i = 0; i < lager.length; i++) {
+    if (lasText(lager[i].serienr) === serienr && lasText(lager[i].status) === 'i fack') {
+      traff = lager[i];
+      break;
+    }
+  }
+  if (!traff) return { ok: true, redan: true };
+  if (typ === 'flyttad' && fran && giltigFackKod(fran)) {
+    traff.fack = fran;
+  } else {
+    traff.status = 'angrad';
+    traff.uttagen_tid = nuTid();
+  }
+  skrivFackLager(blad, lager, []);
+  skrivLogg(ss, {
+    tid: nuTid(),
+    ordernr: lasText(traff.ordernr),
+    handelse: 'ANGRA_SCAN',
+    operator: AUTH_ANVANDARE && AUTH_ANVANDARE.namn ? AUTH_ANVANDARE.namn : 'utloggad',
+    fack: lasText(traff.fack)
+  });
+  return { ok: true, rad: publik(traff) };
+}
+
+function hamtaBackupBlad(ss) {
+  var blad = ss.getSheetByName('PlocklistaBackup');
+  if (!blad) blad = ss.insertSheet('PlocklistaBackup');
+  try { blad.hideSheet(); } catch (err) {}
+  return blad;
+}
+
+function goraRensaPlocklista(data) {
+  if (!AUTH_ANVANDARE || AUTH_ANVANDARE.roll !== 'admin') {
+    return { ok: false, code: 'admin', message: 'Bara admin kan göra det här.' };
+  }
+  var ss = hamtaKalkyl();
+  var blad = hamtaPlockBlad(ss);
+  var rader = lasRader(blad, KOLUMNER_PLOCK);
+  var ordrar = {};
+  for (var i = 0; i < rader.length; i++) {
+    if (lasText(rader[i].ordernr)) ordrar[lasText(rader[i].ordernr)] = true;
+  }
+  var antal = Object.keys(ordrar).length;
+  var backup = hamtaBackupBlad(ss);
+  backup.clear();
+  if (blad.getLastRow() >= 1) {
+    var bredd = Math.max(KOLUMNER_PLOCK.length, blad.getLastColumn() || KOLUMNER_PLOCK.length);
+    var dump = blad.getRange(1, 1, blad.getLastRow(), bredd).getValues();
+    backup.getRange(1, 1, dump.length, bredd).setValues(dump);
+  }
+  if (blad.getLastRow() > 1) {
+    blad.getRange(2, 1, blad.getLastRow() - 1, KOLUMNER_PLOCK.length).clearContent();
+  }
+  skrivLogg(ss, {
+    tid: nuTid(),
+    ordernr: '',
+    handelse: 'RENSA_PLOCKLISTA',
+    operator: AUTH_ANVANDARE.namn,
+    fack: String(antal),
+    skivor: String(rader.length)
+  });
+  var status = goraPlockstatus();
+  status.rensadeOrdrar = antal;
+  status.kanAngra = true;
+  return status;
+}
+
+function goraAngraRensaPlocklista() {
+  if (!AUTH_ANVANDARE || AUTH_ANVANDARE.roll !== 'admin') {
+    return { ok: false, code: 'admin', message: 'Bara admin kan göra det här.' };
+  }
+  var ss = hamtaKalkyl();
+  var backup = ss.getSheetByName('PlocklistaBackup');
+  if (!backup || backup.getLastRow() < 1) {
+    return { ok: false, code: 'saknas', message: 'Det finns ingen lista att återställa.' };
+  }
+  var blad = hamtaPlockBlad(ss);
+  var bredd = Math.max(KOLUMNER_PLOCK.length, backup.getLastColumn() || KOLUMNER_PLOCK.length);
+  var dump = backup.getRange(1, 1, backup.getLastRow(), bredd).getValues();
+  if (blad.getLastRow() > 1) {
+    blad.getRange(2, 1, blad.getLastRow() - 1, KOLUMNER_PLOCK.length).clearContent();
+  }
+  if (dump.length) blad.getRange(1, 1, dump.length, bredd).setValues(dump);
+  skrivLogg(ss, {
+    tid: nuTid(),
+    handelse: 'ANGRA_RENSA_PLOCKLISTA',
+    operator: AUTH_ANVANDARE.namn,
+    ordernr: '',
+    fack: ''
+  });
+  return goraPlockstatus();
+}
+
+function goraRensaFack(data) {
+  if (!AUTH_ANVANDARE || AUTH_ANVANDARE.roll !== 'admin') {
+    return { ok: false, code: 'admin', message: 'Bara admin kan göra det här.' };
+  }
+  var mal = lasText(data && data.fack);
+  var alla = !mal || mal === 'alla' || mal === '*';
+  if (!alla && !giltigFackKod(mal)) return { ok: false, code: 'validering', message: 'Ogiltigt fack.' };
+  var ss = hamtaKalkyl();
+  var blad = hamtaFackBlad(ss);
+  var lager = lasRader(blad, KOLUMNER_FACK);
+  var nu = nuTid();
+  var antal = 0;
+  for (var i = 0; i < lager.length; i++) {
+    if (lasText(lager[i].status) !== 'i fack') continue;
+    if (!alla && lasText(lager[i].fack) !== mal) continue;
+    lager[i].status = 'rensad';
+    lager[i].uttagen_tid = nu;
+    antal++;
+  }
+  skrivFackLager(blad, lager, []);
+  skrivLogg(ss, {
+    tid: nu,
+    handelse: 'RENSA_FACK',
+    operator: AUTH_ANVANDARE.namn,
+    ordernr: '',
+    fack: alla ? 'alla' : mal,
+    skivor: String(antal)
+  });
+  var start = goraStart();
+  start.rensade = antal;
+  return start;
+}
+
+function loggTidMs(rad) {
+  var iso = lasText(rad && rad.start_iso);
+  if (iso) {
+    var t = Date.parse(iso);
+    if (!isNaN(t)) return t;
+  }
+  var s = lasText(rad && rad.tid);
+  if (!s) return 0;
+  var m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(s);
+  if (m) {
+    var p = Date.parse(m[1] + 'T' + m[2]);
+    return isNaN(p) ? 0 : p;
+  }
+  return 0;
+}
+
+function goraHistorikStats(data) {
+  if (!AUTH_ANVANDARE || AUTH_ANVANDARE.roll !== 'admin') {
+    return { ok: false, code: 'admin', message: 'Bara admin kan göra det här.' };
+  }
+  var q = lasText(data && data.q).toLowerCase();
+  var fran = lasText(data && data.fran);
+  var till = lasText(data && data.till);
+  var franMs = fran ? Date.parse(fran + (fran.length === 10 ? 'T00:00:00' : '')) : 0;
+  var tillMs = till ? Date.parse(till + (till.length === 10 ? 'T23:59:59' : '')) : 0;
+  var rader = [];
+  var kallor = loggKallor(hamtaKalkyl(), true);
+  for (var k = 0; k < kallor.length; k++) {
+    var del = lasRader(kallor[k], KOLUMNER_LOGG);
+    for (var i = 0; i < del.length; i++) rader.push(del[i]);
+  }
+  var historik = [];
+  var perUser = {};
+  for (var r = 0; r < rader.length; r++) {
+    var rad = rader[r];
+    var handelse = lasText(rad.handelse);
+    if (handelse !== 'PLOCKAD' && handelse !== 'ÅNGRAD') continue;
+    var ms = loggTidMs(rad);
+    if (franMs && ms && ms < franMs) continue;
+    if (tillMs && ms && ms > tillMs) continue;
+    var order = lasText(rad.ordernr);
+    var operator = lasText(rad.operator);
+    if (q) {
+      var hay = (order + ' ' + operator + ' ' + lasText(rad.tid)).toLowerCase();
+      if (hay.indexOf(q) === -1) continue;
+    }
+    historik.push(publikLogg(rad));
+    if (handelse !== 'PLOCKAD') continue;
+    if (!perUser[operator]) perUser[operator] = { namn: operator, ordrar: 0, skivor: 0, tider: [], dagar: {} };
+    var u = perUser[operator];
+    u.ordrar += 1;
+    u.skivor += Number(rad.skivor) || 0;
+    var sek = Number(rad.sekunder);
+    if (sek > 0) u.tider.push(sek);
+    var dag = lasText(rad.tid).slice(0, 10);
+    if (dag) u.dagar[dag] = (u.dagar[dag] || 0) + 1;
+  }
+  historik.sort(function (a, b) { return lasText(b.tid).localeCompare(lasText(a.tid)); });
+  if (historik.length > 300) historik = historik.slice(0, 300);
+  function median(arr) {
+    if (!arr.length) return null;
+    var s = arr.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+  }
+  var anvandare = Object.keys(perUser).map(function (namn) {
+    var u = perUser[namn];
+    var sum = 0;
+    for (var i = 0; i < u.tider.length; i++) sum += u.tider[i];
+    return {
+      namn: namn,
+      ordrar: u.ordrar,
+      skivor: u.skivor,
+      medelSek: u.tider.length ? Math.round(sum / u.tider.length) : null,
+      medianSek: median(u.tider),
+      dagar: u.dagar
+    };
+  }).sort(function (a, b) { return b.ordrar - a.ordrar; });
+  return { ok: true, historik: historik, anvandare: anvandare, backend: PICKR_BACKEND };
 }
