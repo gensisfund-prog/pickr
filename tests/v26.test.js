@@ -146,10 +146,10 @@ function kameraMockScript({ zoom }) {
   const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
 
-  assert(html.includes('app.css?v=28') && html.includes('app.js?v=28') && html.includes('torch-auto.js?v=28'), 'index använder ?v=28');
+  assert(html.includes('app.css?v=29') && html.includes('app.js?v=29') && html.includes('torch-auto.js?v=29'), 'index använder ?v=29');
   assert(!html.includes('?v=25'), 'index har inga kvarvarande ?v=25');
   assert(html.includes('rel="preconnect" href="https://script.google.com"'), 'index har preconnect mot Apps Script');
-  assert(sw.includes('fack-skal-v28') && sw.includes('./app.css?v=28') && sw.includes('./app.js?v=28') && sw.includes('./torch-auto.js?v=28'), 'sw precache matchar v26');
+  assert(sw.includes('fack-skal-v29') && sw.includes('./app.css?v=29') && sw.includes('./app.js?v=29') && sw.includes('./torch-auto.js?v=29'), 'sw precache matchar v29');
   assert(!sw.includes('fack-skal-v25') && !sw.includes('?v=25') && !sw.includes('fack-skal-v27') && !sw.includes('?v=27'), 'sw har inga kvarvarande äldre skal-namn');
   assert(/register\(\s*["']sw\.js["']\s*,\s*\{\s*updateViaCache:\s*["']none["']\s*\}/.test(appSrc), 'SW registreras med updateViaCache none');
   assert(appSrc.includes('controllerchange'), 'v25 automatiska SW-omladdning finns kvar');

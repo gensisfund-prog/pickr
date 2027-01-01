@@ -222,10 +222,10 @@ async function bottenKnappar(page) {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
-    assert(html.includes('app.css?v=28') && html.includes('app.js?v=28') && html.includes('torch-auto.js?v=28'), 'index använder ?v=28');
+    assert(html.includes('app.css?v=29') && html.includes('app.js?v=29') && html.includes('torch-auto.js?v=29'), 'index använder ?v=29');
     assert(!html.includes('auth.js'), 'index laddar inte separat auth.js');
     assert(!html.includes('testlage'), 'index har ingen testlägesbanner');
-    assert(sw.includes('fack-skal-v28') && sw.includes('./app.css?v=28') && sw.includes('./app.js?v=28') && sw.includes('./torch-auto.js?v=28'), 'sw precache matchar index');
+    assert(sw.includes('fack-skal-v29') && sw.includes('./app.css?v=29') && sw.includes('./app.js?v=29') && sw.includes('./torch-auto.js?v=29'), 'sw precache matchar index');
     assert(appSrc.includes('text/plain;charset=utf-8') && appSrc.includes('method: "POST"') || appSrc.includes('method:"POST"'), 'app.js har Yn POST-hjälparen');
     assert(!appSrc.includes('MutationObserver'), 'app.js använder inte MutationObserver');
     assert(!/Testläge|Rensa testläge|Testläge på den här telefonen|Stäng av Testläge/.test(appSrc + cssSrc + html), 'inga Testläge-texter i app, css eller html');
