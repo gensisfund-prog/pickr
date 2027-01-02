@@ -35,7 +35,7 @@ n?(o||((o=document.createElement("p")).className="fel",a.parentNode.insertBefore
 var l=document.getElementById("auth-vanta");
 R()?(l||((l=document.createElement("p")).className="led",l.id="auth-vanta",i.parentNode.insertBefore(l,i)),l.textContent="Vänta "+R()+" s"):l&&l.remove();
 var c=e.querySelector('[data-auth="login"]');
-c&&(c.disabled=!!R()||s);
+c&&(c.disabled=!!R()||s,c.innerHTML=(s?'<span class="knapp-spinner" aria-hidden="true"></span>':'')+'OK');
 var d=document.getElementById("auth-progress");
 if(s?(d||((d=document.createElement("div")).id="auth-progress",d.className="auth-progress",d.setAttribute("role","status"),d.setAttribute("aria-live","polite"),d.innerHTML='<div class="auth-progress-rad"><p class="auth-progress-text">Loggar in…</p><span>Öppnar Hem strax</span></div><div class="auth-progress-spar"><span class="auth-progress-fyll"></span></div>',i.parentNode.insertBefore(d,i)),d.hidden=!1):d&&d.remove(),t){var u=e.querySelector(".auth-skarm");
 u&&(u.classList.remove("skaka"),u.offsetWidth,u.classList.add("skaka"))}
@@ -57,7 +57,7 @@ a<t.length;
 a++)for(var n=0;
 n<3;
 n++)e+='<button type="button" class="tangent" data-auth="siffra" data-siffra="'+t[a][n]+'">'+t[a][n]+"</button>";
-return e+='<button type="button" class="tangent" data-auth="radera">Sudda</button>',e+='<button type="button" class="tangent" data-auth="siffra" data-siffra="0">0</button>',(e+='<button type="button" class="tangent" data-auth="login">OK</button>')+"</div>"}
+return e+='<button type="button" class="tangent" data-auth="radera">Sudda</button>',e+='<button type="button" class="tangent" data-auth="siffra" data-siffra="0">0</button>',(e+='<button type="button" class="tangent" data-auth="login"'+(s?' disabled':'')+'>'+(s?'<span class="knapp-spinner" aria-hidden="true"></span>':'')+'OK</button>')+"</div>"}
 ()+"</section>";
 var a=e.querySelector('[data-auth="login"]');
 a&&(R()||s)&&(a.disabled=!0);
@@ -1485,16 +1485,17 @@ catch{}
 return{lager:[],plock:[],mappning:[],plocklogg:[]}
 }
 function te(t,e){(e||localStorage).setItem(Zt,JSON.stringify(t))}
-async function ee(t,e){let a;
-try{a=await fetch(t,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"}
+async function ee(t,e){let a=e&&"rev"===e.action;a||(hf+=1,uf());try{let n;
+try{n=await fetch(t,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"}
 ,body:JSON.stringify(e)}
 )}
 catch{throw new Error("Kunde inte nå kalkylbladet. Kontrollera nätet och försök igen.")}
-let n=(await a.text()).trim();
-if(!n||n.startsWith("<"))throw new Error("Webbappen svarade inte med data. Publicera den som Alla och använd länken som slutar med /exec.");
-try{let t=JSON.parse(n);
+let r=(await n.text()).trim();
+if(!r||r.startsWith("<"))throw new Error("Webbappen svarade inte med data. Publicera den som Alla och använd länken som slutar med /exec.");
+try{let t=JSON.parse(r);
 return"function"==typeof window.PickrEfterSvar&&window.PickrEfterSvar(t,e&&e.action),t}
 catch{throw new Error("Ogiltigt svar från kalkylbladet.")}
+}finally{a||(hf=Math.max(0,hf-1),uf())}
 }
 function ae(t){let e=Number(t);
 return e?String(e>=1e3?Math.round(e/10):e):""}
@@ -1530,6 +1531,22 @@ function ge(t){let e=t.ko||0,a=typeof navigator<"u"&&!1===navigator.onLine||(t.s
 return`<button type="button" class="synk-prick synk-pill${a?" varning":""}" data-akt="synk-status" aria-label="Synkstatus"><span class="prick"></span><span class="synk-pill-text">${a?ke():"Allt synkat"}</span>${e?`<span class="synk-antal">${e}</span>`:""}</button>`}
 function he(t){return`<label class="falt sokfalt sokfalt-tyst"><input id="lista-sok" inputmode="search" autocomplete="off" placeholder="Sök ordernummer" value="${oe(t.listaSok||"")}"></label>`}
 function ve(t,e){return`<div class="topp">${e?`<button type="button" class="tillbaka" data-akt="${e}">Tillbaka</button>`:"<span></span>"}</div><h1>${oe(t)}</h1>`}
+function yh(t){t=t||5;let e="";for(let a=0;a<t;a+=1)e+='<div class="skel-rad" aria-hidden="true"><span class="skel-nr"></span><span class="skel-linjer"><i></i><i></i></span></div>';return'<div class="skel-lista" id="skel-lista">'+e+"</div>"}
+function xh(){try{let t=Yt();return!!(t.plock&&t.plock.length||(t.lager||[]).some(t=>"i fack"===g(t.status)))}catch(t){return!1}}
+function zh(){clearTimeout(cq),un.skeletonVisa=!1,cq=setTimeout(()=>{let t="historik"===un.vy?!un.historikData:!ln&&!xh();t&&("klar"===un.vy||"plock"===un.vy||"hela"===un.vy||"fackvy"===un.vy||"historik"===un.vy)&&(un.skeletonVisa=!0,mn())},150)}
+function uf(){un.httpBusy=hf>0||!!(typeof window<"u"&&window.__pickrHttpSticky);let t=document.getElementById("synk-bar");t&&(t.hidden=!un.httpBusy)}
+function Zf(t){return"laggIn"===t||"laggInBatch"===t||"taUt"===t||"sparaPlocklista"===t||"sparaMappning"===t||"flaggaSaknas"===t||"plockaOrder"===t||"angraPlock"===t||"angraScan"===t||"sparaInventering"===t||"rensaSenasteTimmen"===t||"rensaPlocklista"===t||"angraRensaPlocklista"===t||"rensaFack"===t}
+function $f(){return qf>=3?30e3:10e3}
+function Qf(){clearTimeout(Wf),Yf&&Se()&&(Wf=setTimeout(()=>{Kf()},$f()))}
+async function Kf(){if(!Yf||Xf||!Se())return;if(typeof document<"u"&&document.hidden)return;
+Xf=!0;try{let t=await rn.anropa({action:"rev"});
+if(!t||"okand"===t.code||!1===t.ok&&/okänd|okand/i.test(String(t.message||""))){Yf=!1,qf=0;return}
+if(!t.ok){qf+=1;return}
+qf=0;let e=Number(t.rev);
+if(!Number.isFinite(e))return;e=Math.floor(e);null==jf?jf=e:e!==jf&&(jf=e,await Gn(!0))}
+catch{qf+=1}
+finally{Xf=!1,Yf&&!(typeof document<"u"&&document.hidden)&&Qf()}
+}
 function me(t,e,a,n){return`<button type="button" class="${a}" data-akt="${t}"${n||""}>${e}</button>`}
 function ye(){let t=["123","456","789"],e='<div class="knappsats">';
 for(let a of t)for(let t of a)e+=`<button type="button" class="tangent" data-akt="siffra" data-siffra="${t}">${t}</button>`;
@@ -1566,7 +1583,7 @@ if(!a)return"";
 let n=e.angra?'<button type="button" class="senaste-angra" data-akt="angra-scan">Ångra</button>':"";
 return`<div class="senaste-scan skann-toast visa${e.blek?" blek":""}${e.ut?" ut":""}" id="senaste-scan"><span>${oe(a)}</span>${n}</div>`}
 (t);
-return`<section class="skarm skann-skarm${n?" har-senaste":""}${t.inventeringLage?" har-inv":""}${t.bananShot?" har-banan":""}">\n    <div class="skann-krom"><span class="app-mark" aria-label="Pickr"><img src="icon-192.png" width="32" height="32" alt=""></span>${t.inloggad?ge(t):""}</div>${t.inventeringLage?`<div class="inv-slim" id="inv-bar"><span>INVENTERING PÅGÅR</span><span id="inv-raknare">${oe(t.invRaknare||"")}</span></div>`:function(t){if(!t)return"";let e=t.harVask?'<span class="vask-pill">⚠ VASK</span>':"",a=t.typText?`<span class="typ-pill">${oe(t.typText)}</span>`:"";return`<div class="klar-banner" id="klar-banner">\n    <button type="button" class="klar-yta" data-akt="nav-klar">\n      <span class="klar-rubrik">${oe(function(t){if(!t)return"";let e=(t.fack||[]).filter(Boolean),a=e.length?`Fack ${e.join(", ")}`:"Vask";return`✓ ${t.ordernr} KLAR · ${a}`}(t))}</span>\n      ${a}\n      ${e}\n    </button>\n  </div>`}(t.klarBanner)}${t.fack&&!t.bananShot&&!a?`<p class="aktiv-fack-pill" id="aktiv-fack-pill">Aktivt fack ${oe(t.fack)} · ${t.fackSkannade||0} skannade</p>`:""}\n    <div class="siktruta${"ok"===t.sikte?" traff":""}${"fel"===t.sikte?" fel":""}" id="siktruta" aria-hidden="true"></div>\n    ${t.zoomFinns?`<div class="zoom-pill" id="zoom-pill" role="group" aria-label="Zoom"><button type="button" data-akt="zoom" data-zoom="1"${1===Number(t.zoomNiva)?' class="vald"':""}>1x</button><button type="button" data-akt="zoom" data-zoom="1.5"${Math.abs(Number(t.zoomNiva)-1.5)<.05?' class="vald"':""}>1,5x</button><button type="button" data-akt="zoom" data-zoom="2"${2===Number(t.zoomNiva)?' class="vald"':""}>2x</button></div>`:""}\n    ${t.redanNotis?`<p class="redan-notis" id="redan-notis">${oe(t.redanNotis)} redan skannad</p>`:""}\n    ${a?`<p class="skann-hint" id="skann-varning">${oe(a)}</p>`:""}\n    ${n}\n    ${e}\n  </section>`}
+return`<section class="skarm skann-skarm${n?" har-senaste":""}${t.inventeringLage?" har-inv":""}${t.bananShot?" har-banan":""}">\n    <div class="skann-krom"><span class="app-mark" aria-label="Pickr"><img src="icon-192.png" width="32" height="32" alt=""></span>${t.inloggad?ge(t):""}</div><div class="synk-bar" id="synk-bar"${t.httpBusy?"":" hidden"} aria-hidden="true"><span></span></div>${t.inventeringLage?`<div class="inv-slim" id="inv-bar"><span>INVENTERING PÅGÅR</span><span id="inv-raknare">${oe(t.invRaknare||"")}</span></div>`:function(t){if(!t)return"";let e=t.harVask?'<span class="vask-pill">⚠ VASK</span>':"",a=t.typText?`<span class="typ-pill">${oe(t.typText)}</span>`:"";return`<div class="klar-banner" id="klar-banner">\n    <button type="button" class="klar-yta" data-akt="nav-klar">\n      <span class="klar-rubrik">${oe(function(t){if(!t)return"";let e=(t.fack||[]).filter(Boolean),a=e.length?`Fack ${e.join(", ")}`:"Vask";return`✓ ${t.ordernr} KLAR · ${a}`}(t))}</span>\n      ${a}\n      ${e}\n    </button>\n  </div>`}(t.klarBanner)}${t.fack&&!t.bananShot&&!a?`<p class="aktiv-fack-pill" id="aktiv-fack-pill">Aktivt fack ${oe(t.fack)} · ${t.fackSkannade||0} skannade</p>`:""}\n    <div class="siktruta${"ok"===t.sikte?" traff":""}${"fel"===t.sikte?" fel":""}" id="siktruta" aria-hidden="true"></div>\n    ${t.zoomFinns?`<div class="zoom-pill" id="zoom-pill" role="group" aria-label="Zoom"><button type="button" data-akt="zoom" data-zoom="1"${1===Number(t.zoomNiva)?' class="vald"':""}>1x</button><button type="button" data-akt="zoom" data-zoom="1.5"${Math.abs(Number(t.zoomNiva)-1.5)<.05?' class="vald"':""}>1,5x</button><button type="button" data-akt="zoom" data-zoom="2"${2===Number(t.zoomNiva)?' class="vald"':""}>2x</button></div>`:""}\n    ${t.redanNotis?`<p class="redan-notis" id="redan-notis">${oe(t.redanNotis)} redan skannad</p>`:""}\n    ${a?`<p class="skann-hint" id="skann-varning">${oe(a)}</p>`:""}\n    ${n}\n    ${e}\n  </section>`}
 function Be(){try{const t=JSON.parse(localStorage.getItem("pickr-klar-filter-v27")||"");
 if(t&&"object"==typeof t)return t}
 catch(t){}
@@ -1577,7 +1594,7 @@ function Ie(t){const e=g(t&&(t.ladaKort||t.lada)||""),a=/\b([SML])\b/i.exec(e);
 return a?a[1].toUpperCase():""}
 function Te(t){const e=[];
 return t.vask&&e.push("Endast vask"),(t.langder||[]).forEach(t=>e.push(String(t))),(t.klasser||[]).forEach(t=>e.push(String(t))),e.join(", ")}
-function Le(){return`<section class="skarm">${ve("Ny plocklista","plock")}\n    <p class="led">Klistra in text, eller skicka PDF:en du fick. CSV och Excel går också. Varje rad ska ha ordernr-pos och serienummer.</p>\n    <textarea id="plocktext" placeholder="50162205-10 BS104928"></textarea>\n    ${me("plock-las","Läs texten","prim")}\n    ${me("plock-fil","PDF, CSV eller Excel","pappers")}\n    ${me("plock-bild","Foto av listan","pappers")}\n  </section>`}
+function Le(t){return`<section class="skarm">${ve("Ny plocklista","plock")}\n    <p class="led">Klistra in text, eller skicka PDF:en du fick. CSV och Excel går också. Varje rad ska ha ordernr-pos och serienummer.</p>\n    ${t&&t.fel?`<p class="fel">${oe(t.fel)}</p>`:""}\n    <textarea id="plocktext" placeholder="50162205-10 BS104928"></textarea>\n    ${me("plock-las","Läs texten","prim")}\n    ${me("plock-fil","PDF, CSV eller Excel","pappers")}\n    ${me("plock-bild","Foto av listan","pappers")}\n  </section>`}
 function ah(t){const e=g(t&&t.beskrivning).toLowerCase();return e.includes("bakpanel")||e.includes("panel")}
 function aj(t){if(!t)return"";const e=g(t.langd).replace(/[^\d.]/g,""),a=g(t.bredd).replace(/[^\d.]/g,"");return e&&a?e+" × "+a:e||""}
 function ao(t,e){const a=new Map;for(const n of t||[]){const t=aj(n);if(!t)continue;a.set(t,(a.get(t)||0)+1)}return[...a.entries()].map(([t,a])=>a>1?t+" ×"+a:t).map(t=>e?"bakpanel "+t:t)}
@@ -1597,7 +1614,7 @@ let a=t.plockBockade||{}
 ;
 return e.every(t=>!!a[t.nyckel])}
 function Ee(t){let e;
-return e=t.upptagen?`<section class="skarm"><p class="vantar-rubrik">${oe(t.upptagenText||"Väntar…")}</p></section>`:"inventering"===t.vy?Ae(t):"inventering-klar"===t.vy?function(t){let e=t.invSumma||{}
+return e=t.upptagen?`<section class="skarm"><div class="import-kort" id="import-progress" role="status" aria-live="polite"><p class="import-text">${oe(t.upptagenText||"Läser plocklista…")}</p><div class="import-spar${null==t.importPct?" obestamd":""}"><span class="import-fyll"${null==t.importPct?"":` style="transform:scaleX(${Math.max(0,Math.min(1,(t.importPct||0)/100))})"`}></span></div></div></section>`:"inventering"===t.vy?Ae(t):"inventering-klar"===t.vy?function(t){let e=t.invSumma||{}
 ,a=(e.klaraOrdrar||[]).map(t=>`<article class="order${t.harVask?" har-vask":""}" data-ordernr="${oe(t.ordernr)}"><h2>${oe(se(t.ordernr))}</h2>${(t.grupper||[]).map(t=>we(t.fack,t.positioner,t.bitar)).join("")}${t.harVask?'<p class="vask-band"><strong>⚠ VASK</strong></p>':""}</article>`).join("");
 return`<section class="skarm" id="inv-klar">\n    <h1>Inventering klar</h1>\n    <p class="summa" id="inv-summa">${oe(e.text||"")}</p>\n    <p class="led" id="inv-sparade">${e.sparade||0} sparade till nästa plocklista</p>\n    <div id="inv-klara">${a||'<p class="led">Inga nya klara ordrar.</p>'}</div>\n    ${me("nav-klar","Öppna Klar-listan","prim")}\n  </section>`}
 (t):"hantera"===t.vy?function(t){let e=(t.hanteraSen||[]).map((t,e)=>`<button type="button" class="traff" data-akt="oppna-hantera" data-index="${e}"><strong>${oe(t.kod)}</strong><span>${oe("annat-fack"===t.orsak?`Ligger i fack ${t.fack}`:"inget-fack"===t.orsak?"Inget fack":"Okänd kod")}</span></button>`).join("");
@@ -1619,10 +1636,10 @@ return`<button type="button" class="plock-rad${a?" bockad":""}${i?" bakpanel":""
 return`<div class="plock-fackgrupp"><p class="plock-fackrubrik"><span>${"Banan"===String(n)?"PLATS BANAN":"FACK "+oe(n)}</span> <span>${i} av ${r.length}</span></p>${o}</div>`}
 ).join(""));
 const l=e.ladaKort||e.lada||"",c=e.harVask?`<button type="button" class="vask-hamtad${t.plockVaskBockad?" bockad":""}" id="vask-hamtad" data-akt="plock-vask" aria-pressed="${t.plockVaskBockad?"true":"false"}"><span class="plock-kryss${t.plockVaskBockad?" checked":""}" aria-hidden="true"><svg class="plock-bock-svg" viewBox="0 0 24 24"><path class="plock-bock-streck" d="M5 12.5 10 17.5 19 7"/></svg></span><span><strong>VASK SKA MED</strong><span>${t.plockVaskBockad?"Vask hämtad":"1 vask hämtas separat vid vaskarna"}</span></span></button>`:"";
-let d=t.plockBekrafta?'<div class="bekrafta-rad" id="plock-bekrafta"><div class="plock-svep" id="plock-svep"><span class="plock-svep-etikett">Dra för att bekräfta →</span><button type="button" class="plock-svep-tumme" id="plock-svep-tumme" aria-label="Dra för att bekräfta">→</button></div><button type="button" class="pappers" data-akt="plockorder-nej">Avbryt</button></div>':`<button type="button" class="prim plockad-knapp" data-akt="plockorder-plocka"${i?"":" disabled"}>${o?"Plockad ("+o+(1===o?" skiva kvar)":" skivor kvar)"):i?"Plockad":"Plockad (vask kvar)"}</button>`;
+let d=t.plockBusy?'<div class="bekrafta-rad" id="plock-bekrafta"><button type="button" class="prim plockad-knapp" disabled><span class="knapp-spinner" aria-hidden="true"></span>Sparar…</button></div>':t.plockBekrafta?'<div class="bekrafta-rad" id="plock-bekrafta"><div class="plock-svep" id="plock-svep"><span class="plock-svep-etikett">Dra för att bekräfta →</span><button type="button" class="plock-svep-tumme" id="plock-svep-tumme" aria-label="Dra för att bekräfta">→</button></div><button type="button" class="pappers" data-akt="plockorder-nej">Avbryt</button></div>':`<button type="button" class="prim plockad-knapp" data-akt="plockorder-plocka"${i?"":" disabled"}>${o?"Plockad ("+o+(1===o?" skiva kvar)":" skivor kvar)"):i?"Plockad":"Plockad (vask kvar)"}</button>`;
 const u=ne(l),p=a.length,f=n,k=p?Math.round(f/p*100):0;
 return`<section class="skarm plockorder-skarm" id="plockorder"><div class="plock-nav"><button type="button" class="tillbaka" data-akt="klar">‹ Klar</button><h1>Plocka order</h1></div><div class="plock-hero"><div><p class="plock-order-etikett">ORDER</p><p class="plock-ordernr" id="plock-ordernr">${le(e.ordernr)}</p>${u?`<span class="lada-badge" id="plock-lada">${oe(u)}</span>`:""}</div><p class="plock-raknare" id="plock-bock-raknare"><strong>${f} / ${p}</strong><span>bockade</span></p><div class="plock-progress" id="plock-progress" aria-hidden="true"><span style="transform:scaleX(${k/100})"></span></div></div>${c}${s||'<p class="led">Inga bitar i fack.</p>'}<div class="plock-botten">${d}<p class="plock-nasta">Visning av nästa steg, när alla är bockade</p></div></section>`}
-(t):"plock"===t.vy||"klar"===t.vy?function(t){if(!t.plock||!t.plock.antal)return`<section class="skarm"><h1>Klar</h1><p class="led">Ingen lista. Tryck Ny lista och välj PDF:en.</p>${me("plock-ny","Ny lista","prim")}</section>`;
+(t):"plock"===t.vy||"klar"===t.vy?function(t){if(!t.plock||!t.plock.antal)return t.skeletonVisa?`<section class="skarm"><h1>Klar</h1>${yh(5)}</section>`:`<section class="skarm"><h1>Klar</h1><p class="led">Ingen lista. Tryck Ny lista och välj PDF:en.</p>${me("plock-ny","Ny lista","prim")}</section>`;
 let e=t.lager||[],a=(t.plock.ordrar||[]).filter(t=>"klar"===t.klass),n=t.klarFilter||Be(),r=function(t,e,a){const n=a.klarFilter||Be();
 let r=ie(t,e,{fraga:a.listaSok}
 );
@@ -1643,17 +1660,17 @@ let c=l("klar-filter-vask","vask","Endast vask",!!n.vask);
 c+=i.map(t=>l("klar-filter-langd",t,t,(n.langder||[]).indexOf(t)>=0)).join(""),c+=o.map(t=>l("klar-filter-klass",t,t,(n.klasser||[]).indexOf(t)>=0)).join("");
 const d=r.length?"":`<p class="led" id="klar-tom">${function(t){return!(!t||!(t.vask||t.langder&&t.langder.length||t.klasser&&t.klasser.length))}(n)||(t.listaSok||"").trim()?"Inga ordrar matchar: "+oe([Te(n),(t.listaSok||"").trim()].filter(Boolean).join(", ")):"Inga ordrar redo att plocka."}</p>`;
 return`<section class="skarm klar-skarm"><div class="klar-huvud"><h1>Klar</h1><span class="klar-redo">${a.length} ordrar redo</span></div>\n    ${he(t)}\n    <div class="klar-verktyg"><div class="filter" id="klar-filter">${c}</div><div class="klar-filter-rad"><span id="klar-filter-antal">${s?"Filter ("+s+")":"Filter"}</span><div class="klar-sort" role="group" aria-label="Sortering"><button type="button" class="chip${"fack"===(n.sort||"fack")?" vald":""}" data-akt="klar-sort" data-sort="fack">Fack</button><button type="button" class="chip${"storlek"===n.sort?" vald":""}" data-akt="klar-sort" data-sort="storlek">Storlek</button><button type="button" class="chip${"order"===n.sort?" vald":""}" data-akt="klar-sort" data-sort="order">Ordernr</button></div><button type="button" class="textknapp" data-akt="klar-filter-rensa"${s?"":" disabled"}>Rensa</button></div></div>\n    <div id="plock-lista">${r.length?r.map(e=>$e(e,t)).join(""):d}</div>\n  </section>`}
-(t):"hela"===t.vy?function(t){if(!t.plock||!t.plock.antal)return`<section class="skarm"><h1>Hela listan</h1><p class="led">Ingen lista. Tryck Ny lista.</p>${me("plock-ny","Ny lista","prim")}</section>`;
+(t):"hela"===t.vy?function(t){if(!t.plock||!t.plock.antal)return t.skeletonVisa?`<section class="skarm"><h1>Hela listan</h1>${yh(5)}</section>`:`<section class="skarm"><h1>Hela listan</h1><p class="led">Ingen lista. Tryck Ny lista.</p>${me("plock-ny","Ny lista","prim")}</section>`;
 let e=t.helaFilter||"alla",a=ie(t.plock.ordrar,t.lager||[],{fraga:t.listaSok,filter:e}
 ),n=(t,a)=>`<button type="button" class="chip${e===t?" vald":""}" data-akt="hela-filter" data-filter="${t}">${a}</button>`;
 return`<section class="skarm"><h1>Hela listan</h1>\n    ${he(t)}\n    <div class="chiprad">${n("alla","Alla")}${n("klar","Klar")}${n("delvis","Delvis")}${n("vantar","Väntar")}${n("plockade","Plockade")}</div>\n    <div id="plock-lista">${a.length?a.map(e=>$e(e,t)).join(""):'<p class="led">Ingen order matchar.</p>'}</div>\n  </section>`}
 (t):"fackvy"===t.vy?function(t){let e=t.fackGrupper||[],a=(t.fackSok||"").trim(),n=e.filter(t=>!a||t.fack===a||t.skivor.some(t=>t.serienr===a||t.ordernr&&(t.ordernr.endsWith(a)||t.ordernr===a))),r=n.map(e=>{const a=t.oppetFack===e.fack,n="Banan"===e.fack,r=e.ordrar||[...new Set((e.skivor||[]).filter(t=>t.iLista&&t.ordernr).map(t=>t.ordernr))].length,i=a?`${e.antal} ${1===e.antal?"skiva":"skivor"} · ${r} ${1===r?"order":"ordrar"}`:e.antal?`${n?"Plats · ":""}${e.antal} ${1===e.antal?"skiva":"skivor"}`:"tomt",o=a?`<ul class="fack-skivor">${bd(e.skivor)}</ul>`:"";
 return`<div class="fack-kort${a?" oppen":""}${n?" banan":""}"><button type="button" class="fackrad${n?" banan":""}${a?" oppen":""}" data-akt="oppna-fack" data-fack="${oe(e.fack)}"><span class="fack-siffra${n?" lang":""}">${oe(n?"Banan":e.fack)}</span><span class="fack-meta">${i}</span><span class="fack-chev" aria-hidden="true">${a?"▾":"›"}</span></button>${o}</div>`}
 ).join("");
-const i=a&&!n.length?`<p class="led">Inga fack matchar '${oe(a)}'.</p>`:'<p class="led">Inga skivor i fack.</p>';
+const i=t.skeletonVisa?yh(5):a&&!n.length?`<p class="led">Inga fack matchar '${oe(a)}'.</p>`:'<p class="led">Inga skivor i fack.</p>';
 return`<section class="skarm"><h1>Fack</h1>\n    <label class="falt sokfalt sokfalt-tyst"><input id="fack-sok" inputmode="search" autocomplete="off" placeholder="Sök fack, order eller serienr" value="${oe(t.fackSok||"")}"></label>\n    <div id="fack-lista">${r||i}</div>\n  </section>`}
-(t):"plock-in"===t.vy?Le():"plock-forhands"===t.vy?function(t){let e=t.forhands;
-if(!e)return Le();
+(t):"plock-in"===t.vy?Le(t):"plock-forhands"===t.vy?function(t){let e=t.forhands;
+if(!e)return Le(t);
 let a=e.meta||{}
 ,n=[a.plocklistenummer?`Plocklista ${a.plocklistenummer}`:"",a.leveransdatum?`Leverans ${a.leveransdatum}`:""].filter(Boolean).join(" · "),r=(e.rader||[]).slice(0,80).map(t=>`<li>${oe(t.id)}${t.serienr?` · ${oe(t.serienr)}`:""}${"Ja"===t.vask?" · Vask":""}${t.ladaKort?` · ${oe(t.ladaKort)}`:""}</li>`).join(""),i=(e.varningar||[]).map(t=>`<li>${oe(t)}</li>`).join("");
 return`<section class="skarm">${ve("Så lästes listan","plock-ny")}\n    <p class="led">${e.rader.length} rader, varav ${e.ofullstandiga||0} utan position.</p>\n    ${n?`<p class="led">${oe(n)}</p>`:""}\n    ${i?`<ul class="varningar">${i}</ul>`:""}\n    <ol class="forhands">${r}</ol>\n    ${e.rader.length>80?`<p>och ${e.rader.length-80} till</p>`:""}\n    ${me("plock-anvand","Använd listan","prim",e.ok?"":" disabled")}\n  </section>`}
@@ -1663,13 +1680,13 @@ return e?`<section class="skarm">${ve("Ta ut","ta-ut")}<h1>${oe(ue(e.ordernr,e.p
 const n=t.sokKord;
 return`<section class="skarm">${ve("Sök","hem")}<p class="led">Fyra sista siffrorna eller hela ordernumret.</p>\n    <div class="slottrad" id="sok-siffror">${t.inmatning}</div>\n    ${ye()}\n    ${me("sok-kor","Sök","prim",4===t.inmatning.length||8===t.inmatning.length?"":" disabled")}\n    ${n&&!a?'<p id="sok-tom">Ingen träff.</p>':a}\n  </section>`}
 (t):"installningar"===t.vy?function(t){let e=xe(),a=!(!e||"admin"!==e.roll);
-return`<section class="skarm">${ve("Inställningar","hem")}\n    <p class="led" id="app-version">Pickr v29 · backend ${oe(t.backendVersion||"okänd")}</p>\n    ${a?`<details class="install-avancerat"><summary>Avancerat (server)</summary>\n    <label class="falt">Webbappens adress<textarea id="script-url">${oe(t.scriptUrl||"")}</textarea></label>\n    ${me("spara-url","Spara adressen","prim")}\n    ${me("testa-url","Testa koppling","pappers")}\n    </details>`:""}\n    <p id="installningar-svar">${oe(t.installSvar||"")}</p>\n  </section>`}
+return`<section class="skarm">${ve("Inställningar","hem")}\n    <p class="led" id="app-version">Pickr v30 · backend ${oe(t.backendVersion||"okänd")}</p>\n    ${a?`<details class="install-avancerat"><summary>Avancerat (server)</summary>\n    <label class="falt">Webbappens adress<textarea id="script-url">${oe(t.scriptUrl||"")}</textarea></label>\n    ${me("spara-url","Spara adressen","prim")}\n    ${me("testa-url","Testa koppling","pappers")}\n    </details>`:""}\n    <p id="installningar-svar">${oe(t.installSvar||"")}</p>\n  </section>`}
 (t):"installera"===t.vy?function(t){return`<section class="skarm">${ve("Installera Pickr","hem")}\n    <p class="led">Visa QR-koden. Nästa telefon skannar den och öppnar Pickr. Adressen till kalkylbladet följer med.</p>\n    <div id="qr" class="qr" aria-label="QR-kod till appen"></div>\n    <p class="led" id="app-url">${oe(t.appUrl||"")}</p>\n    ${t.kanInstallera?me("installera-nu","Installera app","prim"):""}\n    <div class="ios-guide">\n      <p class="saknas-rubrik">iPhone</p>\n      <p>1. Tryck på Dela-knappen.</p>\n      <p>2. Välj Lägg till på hemskärmen.</p>\n    </div>\n    <div class="ios-guide">\n      <p class="saknas-rubrik">Android</p>\n      <p>Tryck Installera app om knappen syns. Annars: menyn i Chrome, sedan Installera app eller Lägg till på startskärmen.</p>\n    </div>\n  </section>`}
 (t):"operator"===t.vy?function(t){return`<section class="skarm">${ve("Vem plockar","hem")}\n    <label class="falt">Namn eller initialer<input id="operator-namn" maxlength="40" value="${oe(t.operatorUtkast||t.operator||"")}"></label>\n    ${me("spara-operator","Spara","prim")}\n  </section>`}
 (t):"mer"===t.vy?function(t){const e=xe()&&"admin"===xe().roll,a=t.deadLetter||[];
-return`<section class="skarm" id="mer-skarm"><h1>Mer</h1>\n      <h2 class="mer-grupp">Lista</h2>\n      <button type="button" class="mer-rad" data-akt="plock-ny">${de("ny")}<span>Ny lista</span></button>\n      <button type="button" class="mer-rad" data-akt="ta-ut">${de("ut")}<span>Ta ut</span></button>\n      <button type="button" class="mer-rad" data-akt="sok">${de("sok")}<span>Sök order</span></button>\n      <button type="button" class="mer-rad" data-akt="start-inventering">${de("inv")}<span>Inventering</span></button>\n      <h2 class="mer-grupp">App</h2>\n      <button type="button" class="mer-rad" data-akt="installningar">${de("inst")}<span>Inställningar</span></button>\n      <button type="button" class="mer-rad" data-akt="installera">${de("app")}<span>Installera</span></button>\n      <button type="button" class="mer-rad" data-akt="byt-operator">${de("op")}<span>Operatör (${t.operator?oe(t.operator):"Namn"})</span></button>\n      ${e?`<h2 class="mer-grupp">Admin</h2>\n      <button type="button" class="mer-rad" data-auth="admin">${de("admin")}<span>Admin</span></button>\n      <button type="button" class="mer-rad" data-akt="historik">${de("hist")}<span>Historik &amp; prestanda</span></button>\n      <button type="button" class="mer-rad mer-fara" data-akt="rensa-plocklista">${de("rensa")}<span>Rensa plocklista</span></button>\n      <button type="button" class="mer-rad mer-fara" data-akt="rensa-fack">${de("rensa")}<span>Rensa skivor i fack</span></button>`:""}\n      ${a.length?`<div class="dead-letter" id="dead-letter"><h2>Fastnade synkposter</h2>${a.map((t,e)=>`<p>${oe(t.typ)} · ${oe(t.orsak||"")}</p>`).join("")}<button type="button" class="pappers" data-akt="dead-rensa">Rensa fastnade</button></div>`:""}\n      ${t.rensaAngra?'<button type="button" class="pappers" data-akt="rensa-plock-angra">Ångra rensning av plocklistan</button>':""}\n      ${t.rensaToast?`<div class="app-toast visa" id="rensa-toast" role="status">${oe(t.rensaToast)}</div>`:""}\n      ${t.adminRensa?`<div class="rensa-dim" id="rensa-dim" data-akt="rensa-nej"></div>`:""}\n      ${"rensa-plocklista"===t.adminRensa?`<div class="rensa-sheet" id="rensa-plock-bekrafta" role="dialog" aria-modal="true"><p>Detta tar bort dagens lista med ${t.plock&&t.plock.antal||0} ordrar.</p>${t.rensaFel?`<p class="fel rensa-fel">${oe(t.rensaFel)}</p>`:""}<button type="button" class="prim fara" data-akt="rensa-plock-ja"${t.rensaBusy?" disabled":""}>Ja, rensa plocklistan</button><button type="button" class="pappers" data-akt="rensa-nej">Avbryt</button></div>`:""}\n      ${"rensa-fack"===t.adminRensa?`<div class="rensa-sheet" id="rensa-fack-bekrafta" role="dialog" aria-modal="true"><p>Detta tar bort skivor som ligger i fack. Plockad historik sparas.</p><label class="falt">Fack<select id="rensa-fack-val"${t.rensaBusy?" disabled":""}><option value="alla">Alla fack</option>${[...new Set((t.lager||[]).filter(t=>"i fack"===t.status&&t.fack).map(t=>t.fack))].map(t=>`<option value="${oe(t)}">${oe(t)}</option>`).join("")}</select></label>${t.rensaFel?`<p class="fel rensa-fel">${oe(t.rensaFel)}</p>`:""}<button type="button" class="prim fara" data-akt="rensa-fack-ja"${t.rensaBusy?" disabled":""}>Ja, rensa skivor</button><button type="button" class="pappers" data-akt="rensa-nej">Avbryt</button></div>`:""}\n    </section>`}
+return`<section class="skarm" id="mer-skarm"><h1>Mer</h1>\n      <h2 class="mer-grupp">Lista</h2>\n      <button type="button" class="mer-rad" data-akt="plock-ny">${de("ny")}<span>Ny lista</span></button>\n      <button type="button" class="mer-rad" data-akt="ta-ut">${de("ut")}<span>Ta ut</span></button>\n      <button type="button" class="mer-rad" data-akt="sok">${de("sok")}<span>Sök order</span></button>\n      <button type="button" class="mer-rad" data-akt="start-inventering">${de("inv")}<span>Inventering</span></button>\n      <h2 class="mer-grupp">App</h2>\n      <button type="button" class="mer-rad" data-akt="installningar">${de("inst")}<span>Inställningar</span></button>\n      <button type="button" class="mer-rad" data-akt="installera">${de("app")}<span>Installera</span></button>\n      <button type="button" class="mer-rad" data-akt="byt-operator">${de("op")}<span>Operatör (${t.operator?oe(t.operator):"Namn"})</span></button>\n      ${e?`<h2 class="mer-grupp">Admin</h2>\n      <button type="button" class="mer-rad" data-auth="admin">${de("admin")}<span>Admin</span></button>\n      <button type="button" class="mer-rad" data-akt="historik">${de("hist")}<span>Historik &amp; prestanda</span></button>\n      <button type="button" class="mer-rad mer-fara" data-akt="rensa-plocklista">${de("rensa")}<span>Rensa plocklista</span></button>\n      <button type="button" class="mer-rad mer-fara" data-akt="rensa-fack">${de("rensa")}<span>Rensa skivor i fack</span></button>`:""}\n      ${a.length?`<div class="dead-letter" id="dead-letter"><h2>Fastnade synkposter</h2>${a.map((t,e)=>`<p>${oe(t.typ)} · ${oe(t.orsak||"")}</p>`).join("")}<button type="button" class="pappers" data-akt="dead-rensa">Rensa fastnade</button></div>`:""}\n      ${t.rensaAngra?'<button type="button" class="pappers" data-akt="rensa-plock-angra">Ångra rensning av plocklistan</button>':""}\n      ${t.rensaToast?`<div class="app-toast visa" id="rensa-toast" role="status">${oe(t.rensaToast)}</div>`:""}\n      ${t.adminRensa?`<div class="rensa-dim" id="rensa-dim" data-akt="rensa-nej"></div>`:""}\n      ${"rensa-plocklista"===t.adminRensa?`<div class="rensa-sheet" id="rensa-plock-bekrafta" role="dialog" aria-modal="true"><p>Detta tar bort dagens lista med ${t.plock&&t.plock.antal||0} ordrar.</p>${t.rensaFel?`<p class="fel rensa-fel">${oe(t.rensaFel)}</p>`:""}<button type="button" class="prim fara" data-akt="rensa-plock-ja"${t.rensaBusy?" disabled":""}>${t.rensaBusy?'<span class="knapp-spinner" aria-hidden="true"></span>':""}Ja, rensa plocklistan</button><button type="button" class="pappers" data-akt="rensa-nej">Avbryt</button></div>`:""}\n      ${"rensa-fack"===t.adminRensa?`<div class="rensa-sheet" id="rensa-fack-bekrafta" role="dialog" aria-modal="true"><p>Detta tar bort skivor som ligger i fack. Plockad historik sparas.</p><label class="falt">Fack<select id="rensa-fack-val"${t.rensaBusy?" disabled":""}><option value="alla">Alla fack</option>${[...new Set((t.lager||[]).filter(t=>"i fack"===t.status&&t.fack).map(t=>t.fack))].map(t=>`<option value="${oe(t)}">${oe(t)}</option>`).join("")}</select></label>${t.rensaFel?`<p class="fel rensa-fel">${oe(t.rensaFel)}</p>`:""}<button type="button" class="prim fara" data-akt="rensa-fack-ja"${t.rensaBusy?" disabled":""}>${t.rensaBusy?'<span class="knapp-spinner" aria-hidden="true"></span>':""}Ja, rensa skivor</button><button type="button" class="pappers" data-akt="rensa-nej">Avbryt</button></div>`:""}\n    </section>`}
 (t):"historik"===t.vy?function(t){const e=t.historikData;
-if(!e)return'<section class="skarm" id="historik-skarm"><h1>Historik &amp; prestanda</h1><p class="led">Hämtar historik…</p></section>';
+if(!e)return'<section class="skarm" id="historik-skarm"><h1>Historik &amp; prestanda</h1>'+(t.skeletonVisa?yh(6):'')+'</section>';
 const a=e.anvandare||[],n=Math.max(1,...a.map(t=>t.ordrar||0)),r=a.map(t=>`<div class="hist-rad"><span>${oe(t.namn)}</span><svg viewBox="0 0 100 8" aria-hidden="true"><rect width="${Math.round((t.ordrar||0)/n*100)}" height="8" rx="2"></rect></svg><strong>${t.ordrar}</strong></div>`).join(""),i=(e.historik||[]).slice(0,80).map(t=>`<article class="hist-post"><strong>${oe(t.ordernr)}</strong><span>${oe(t.operator)} · ${oe(t.tid)}</span><span>${t.sekunder?oe(t.sekunder)+" s":"–"}</span></article>`).join("");
 return`<section class="skarm" id="historik-skarm"><h1>Historik &amp; prestanda</h1>\n      <label class="falt">Sök order, namn eller datum<input id="historik-admin-q" value="${oe(t.historikQ||"")}"></label>\n      <div class="hist-filter"><input id="historik-fran" type="date" value="${oe(t.historikFran||"")}"><input id="historik-till" type="date" value="${oe(t.historikTill||"")}"><button type="button" class="prim" data-akt="historik-sok">Visa</button></div>\n      <div class="hist-chart" id="hist-chart">${r||'<p class="led">Ingen plockhistorik i urvalet.</p>'}</div>\n      <div id="hist-lista">${i||'<p class="led">Inga träffar.</p>'}</div>\n    </section>`}
 (t):function(t){let e=xe(),a='<section class="skarm hem-skarm" id="hem-skarm"><div class="hem-topp"><h1 class="app-mark" aria-label="Pickr"><img src="icon-192.png" width="36" height="36" alt=""><span class="sr-only">Pickr</span></h1><div class="hem-topp-hoger">';
@@ -1678,13 +1695,13 @@ a+=`<div class="hem-konto-kort"><span class="hem-avatar">${oe((e.namn||"?").slic
 if(e){a+=`<button type="button" class="hem-klar-kort" data-akt="nav-klar"><span class="hem-antal">${t.klaraKvar||0}</span><span><strong>Klar</strong><span>Ordrar redo att plocka</span></span><span class="hem-pil" aria-hidden="true">→</span></button>`,a+='<button type="button" class="hem-inv-kort" data-akt="start-inventering"><span class="hem-inv-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v3H8zM7 6H6v14h12V6h-1"/><path d="m9 13 2 2 4-4"/></svg></span><span><strong>Inventering</strong><span>Kontrollera vad som står i varje fack</span></span><span class="hem-pil" aria-hidden="true">→</span></button>',a+='<div class="hem-snabb"><button type="button" data-akt="plock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16H7z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Plocklista</button><button type="button" data-akt="sok"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Sök order</button><button type="button" data-akt="ta-ut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 19h14"/></svg>Ta ut</button></div>',a+='<button type="button" class="hem-hero" data-akt="inventering"><span class="hem-hero-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 12h8"/></svg></span><span><strong>Scanna</strong><span>Skanna fack &amp; skivor</span></span><span class="hem-pil" aria-hidden="true">→</span></button>',a+=`<div class="hem-bottenrad">${xe()&&"admin"===xe().roll?'<button type="button" data-auth="admin">Admin</button>':""}<button type="button" data-akt="installningar">Inställningar</button></div>`}
 else a+='<button type="button" class="hem-hero" data-akt="inventering"><span class="hem-hero-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 12h8"/></svg></span><span><strong>Scanna</strong><span>Skanna fack &amp; skivor</span></span><span class="hem-pil" aria-hidden="true">→</span></button>',a+='<button type="button" class="hem-login-kort" data-auth="login-oppna"><strong>Logga in</strong><span>6-siffrig kod</span></button><button type="button" class="hem-install" data-akt="installningar">Inställningar</button>';
 return a+"</section>"}
-(t),e+""+function(t){if("hem"===t.vy)return"";
+(t),e+""+function(t){if("hem"===t.vy)return t.inloggad?`<div class="synk-bar synk-bar-hem" id="synk-bar"${t.httpBusy?"":" hidden"} aria-hidden="true"><span></span></div>`:"";
 if(!t.inloggad&&"inventering"!==t.vy)return"";
 let e="";
 if("inventering"===t.vy){let a=t.inventeringLage?!1!==t.invLjud:!1!==t.skannLjud;
 e=`<div class="skann-dock" id="skann-topp">\n    <div class="skann-fack">\n      <span class="fack-etikett">FACK</span>\n      <strong id="fack-id">${oe(t.fack||"—")}</strong>\n      <span class="skannade-ruta"><strong id="skannade">${t.skannade||0}</strong> skannade</span>\n      <span class="sr-only" id="plock-raknare">${oe(t.raknare||"")}</span>\n      <button type="button" class="ikonknapp skann-mini" data-akt="vaxla-ljud" aria-label="${a?"Ljud":"Vibration"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 3V7L7 10H4z"/><path d="M16 9.5a4 4 0 0 1 0 5"/></svg><span>${a?"Ljud på":"Tyst"}</span></button>\n      <button type="button" class="ikonknapp skann-mini" data-akt="mer" aria-label="Meny"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span>Meny</span></button>\n    </div>\n    <div class="skann-ikoner">\n      <button type="button" class="banan-knapp${t.bananShot?" pa":""}" data-akt="banan" aria-pressed="${t.bananShot?"true":"false"}">Banan</button>\n      <button type="button" class="ikonknapp${t.ficklampa?" pa":""}" data-akt="ficklampa" aria-label="Ficklampa" ${!1===t.ficklampaFinns?"disabled":""}>Lampa</button>\n      <button type="button" class="ikonknapp" data-akt="visa-manuell" aria-label="Skriv nr">Skriv nr</button>\n    </div>\n  </div>`}
 let a="";
-return t.inloggad&&(a=`<div class="list-huvud">${t.vy,'<span class="app-mark" aria-label="Pickr"><img src="icon-192.png" width="32" height="32" alt=""></span>'}${ge(t)}</div>`),`<div class="docka${"inventering"===t.vy?" docka-skann":" docka-lista"}" id="docka">${a}${e}</div>`}
+return t.inloggad&&(a=`<div class="list-huvud">${t.vy,'<span class="app-mark" aria-label="Pickr"><img src="icon-192.png" width="32" height="32" alt=""></span>'}${ge(t)}</div>${"inventering"===t.vy?"":`<div class="synk-bar" id="synk-bar"${t.httpBusy?"":" hidden"} aria-hidden="true"><span></span></div>`}`),`<div class="docka${"inventering"===t.vy?" docka-skann":" docka-lista"}" id="docka">${a}${e}</div>`}
 (t)+function(t){let e=t.klaraKvar||0,a="inventering"===t.vy?"skanna":"klar"===t.vy||"plock"===t.vy||"plockorder"===t.vy?"klar":"hela"===t.vy?"hela":"fackvy"===t.vy?"fack":"hem"===t.vy?"hem":"mer"===t.vy||"historik"===t.vy||"installningar"===t.vy||"installera"===t.vy||"operator"===t.vy?"mer":"";
 return t.inloggad?`<nav class="botten botten-sex" id="bottenmeny">\n    <button type="button" class="navknapp nav-skanna${"skanna"===a?" vald avsluta":""}" data-akt="inventering">${ce("skanna"===a?"avsluta":"scanna")}<span>${"skanna"===a?"Avsluta":"Scanna"}</span></button>\n    <button type="button" class="navknapp${"klar"===a?" vald":""}" data-akt="nav-klar">${ce("klar")}<span>Klar</span> <span class="nav-badge" id="klar-badge">${e}</span></button>\n    <button type="button" class="navknapp${"hela"===a?" vald":""}" data-akt="nav-hela">${ce("hela")}<span>Hela</span></button>\n    <button type="button" class="navknapp${"fack"===a?" vald":""}" data-akt="nav-fack">${ce("fack")}<span>Fack</span></button>\n    <button type="button" class="navknapp${"hem"===a?" vald":""}" data-akt="hem">${ce("hem")}<span>Hem</span></button>\n    <button type="button" class="navknapp${"mer"===a?" vald":""}" data-akt="mer">${ce("mer")}<span>Mer</span></button>\n  </nav>`:`<nav class="botten botten-utloggad" id="bottenmeny">\n    <button type="button" class="navknapp nav-skanna${"skanna"===a?" vald avsluta":""}" data-akt="inventering">${ce("skanna"===a?"avsluta":"scanna")}<span>${"skanna"===a?"Avsluta":"Scanna"}</span></button>\n    <button type="button" class="navknapp${"hem"===a?" vald":""}" data-akt="hem">${ce("hem")}<span>Hem</span></button>\n  </nav>`}
 (t)+function(t){if(!t.synkRutaOppen)return"";
@@ -2834,7 +2851,7 @@ return typeof window<"u"&&(window.addEventListener("online",()=>o(200)),window.s
 ,flush:s,langd:()=>e.length,ko:()=>e.slice(),behall(t){e=e.filter(t),i()}
 }
 }
-(localStorage),sn=null,ln=!1,cn=!1,dn=0,un={vy:"hem",fel:"",upptagen:!1,upptagenText:"",fack:"",bevapnad:!1,skannade:0,hanteraAntal:0,hanteraSen:[],ko:0,senasteMs:0,saknasNotis:null,valdKod:"",inmatning:"",plock:null,filter:"klar",forhands:null,sokTraffar:null,tautTraffar:null,tautVal:null,inloggad:!1,scriptUrl:"",installSvar:"",klarBanner:null,varning:"",operator:"",operatorUtkast:"",operatorFraga:"",bekraftaOrder:"",angraOrder:"",raknare:"",appUrl:"",kanInstallera:!1,listaSok:"",helaSok:"",fackSok:"",klarFilter:null,sokKord:!1,plockVaskBockad:!1,plockStartIso:"",backendVersion:"",historikData:null,historikQ:"",historikFran:"",historikTill:"",deadLetter:[],adminRensa:"",rensaAngra:!1,rensaBusy:!1,rensaFel:"",rensaToast:"",ladaFilter:"alla",helaFilter:"alla",oppetFack:"",visaManuell:!1,manuellKod:"",ficklampa:!1,ficklampaFinns:!0,kameraFel:"",klaraKvar:0,lager:[],fackGrupper:[],inventeringLage:!1,redanNotis:"",zoomFinns:!1,zoomNiva:1.5,skannLjud:!0,menyOppen:!1,sikte:"",invLjud:!0,invRaknare:"",invSumma:null,senasteScan:null,synkLage:"lokal",synkFel:!1,synkFelAntal:0,synkRutaOppen:!1,bananShot:!1,foreSkanna:"klar",aktivOrdernr:"",plockBockade:{}
+(localStorage),sn=null,ln=!1,cn=!1,dn=0,un={vy:"hem",fel:"",upptagen:!1,upptagenText:"",importPct:null,httpBusy:!1,skeletonVisa:!1,plockBusy:!1,fack:"",bevapnad:!1,skannade:0,hanteraAntal:0,hanteraSen:[],ko:0,senasteMs:0,saknasNotis:null,valdKod:"",inmatning:"",plock:null,filter:"klar",forhands:null,sokTraffar:null,tautTraffar:null,tautVal:null,inloggad:!1,scriptUrl:"",installSvar:"",klarBanner:null,varning:"",operator:"",operatorUtkast:"",operatorFraga:"",bekraftaOrder:"",angraOrder:"",raknare:"",appUrl:"",kanInstallera:!1,listaSok:"",helaSok:"",fackSok:"",klarFilter:null,sokKord:!1,plockVaskBockad:!1,plockStartIso:"",backendVersion:"",historikData:null,historikQ:"",historikFran:"",historikTill:"",deadLetter:[],adminRensa:"",rensaAngra:!1,rensaBusy:!1,rensaFel:"",rensaToast:"",ladaFilter:"alla",helaFilter:"alla",oppetFack:"",visaManuell:!1,manuellKod:"",ficklampa:!1,ficklampaFinns:!0,kameraFel:"",klaraKvar:0,lager:[],fackGrupper:[],inventeringLage:!1,redanNotis:"",zoomFinns:!1,zoomNiva:1.5,skannLjud:!0,menyOppen:!1,sikte:"",invLjud:!0,invRaknare:"",invSumma:null,senasteScan:null,synkLage:"lokal",synkFel:!1,synkFelAntal:0,synkRutaOppen:!1,bananShot:!1,foreSkanna:"klar",aktivOrdernr:"",plockBockade:{}
 ,plockBekrafta:!1,plockKlarNotis:"",fackSkannade:0}
 ,pn=0,fn=null,kn=null,gn=new Set,hn=!1;
 function vn(){un.inloggad=Se(),un.ko=on.langd(),typeof navigator<"u"&&!1===navigator.onLine?un.synkLage="offline":(un.synkFelAntal||0)>=3||un.ko?un.synkLage="fel":un.synkLage="synkad",un.operator=function(){let t=localStorage||(typeof localStorage<"u"?localStorage:null);
@@ -2934,7 +2951,7 @@ return{ordernr:t.ordernr,fack:e,lada:t.ladaKort||t.lada||"",ladaFull:t.lada||"",
 var Nn=0;
 function Dn(t){un.sikte=t,clearTimeout(Nn),Nn=setTimeout(()=>{un.sikte="","inventering"===un.vy&&mn()}
 ,420)}
-var Rn=0,bq=0;
+var Rn=0,bq=0,hf=0,cq=0,jf=null,qf=0,Wf=0,Xf=!1,Yf=!0;
 function _n(t){un.senasteScan={...t,tidMs:Date.now(),angra:"sparad"===t.typ||"flyttad"===t.typ,blek:!1,ut:!1}
 ,clearTimeout(Rn),Rn=setTimeout(()=>{if(!un.senasteScan)return;
 un.senasteScan.ut=!0;
@@ -3034,13 +3051,13 @@ async function Gn(t){if(Se())try{let e=await rn.anropa({action:"synk",mappHash:l
 );
 if(e&&"okand"!==e.code&&"auth"!==e.code||(e=await rn.anropa({action:"startInventering"}
 )),!e||!e.ok)throw new Error("inget svar");
-e.mappHash&&localStorage.setItem("pickr-mapp-hash",e.mappHash),null==e.mappning&&(e.mappning=Yt().mappning||[]),e.backend&&(un.backendVersion=e.backend);
+e.mappHash&&localStorage.setItem("pickr-mapp-hash",e.mappHash),null==e.mappning&&(e.mappning=Yt().mappning||[]),e.backend&&(un.backendVersion=e.backend),null!=e.rev&&(jf=Number(e.rev)||0);
 let a=JSON.stringify({lager:[e.iFack||[],e.plockade||[]],plock:e.plock||[],mappning:e.mappning||[]}
 ),n=a===zn,r=ln,i=un.fel,o=(un.synkFelAntal||0)>=3;
 pe();
 let s=(un.synkFelAntal||0)>=3;
 if(t&&n&&r&&!i&&o===s)return;
-i&&(un.fel=""),Un(e),zn=a,ln=!0,hn&&"inventering"===un.vy&&On()&&tn(),"plock"===un.vy&&(un.plock=rt(Yt().plock,Yt().lager)),("inventering"===un.vy||"plock"===un.vy||"klar"===un.vy||"hela"===un.vy||"fackvy"===un.vy||"plockorder"===un.vy||"hem"===un.vy)&&mn()}
+i&&(un.fel=""),Un(e),zn=a,ln=!0,un.skeletonVisa=!1,hn&&"inventering"===un.vy&&On()&&tn(),"plock"===un.vy&&(un.plock=rt(Yt().plock,Yt().lager)),("inventering"===un.vy||"plock"===un.vy||"klar"===un.vy||"hela"===un.vy||"fackvy"===un.vy||"plockorder"===un.vy||"hem"===un.vy)&&mn()}
 catch{fe(),t||(un.fel="Ingen kontakt. Skannar mot det som finns i telefonen."),mn()}
 }
 async function Jn(){Xa(),Va(),un.fel="",un.upptagen=!1,un.upptagenText="",un.vy="inventering",sn=Mn(Yt()),gn=new Set(jn().map(t=>t.ordernr)),hn=!0,un.saknasNotis=null,un.varning="",un.redanNotis="",un.kameraFel="",un.ficklampa=!1,mn(),async function(){try{navigator.wakeLock&&navigator.wakeLock.request&&(fn=await navigator.wakeLock.request("screen"))}
@@ -3061,20 +3078,21 @@ return e.GlobalWorkerOptions.workerSrc=new URL("vendor/pdfjs/pdf.worker.min.mjs"
 try{a=await n.getDocument({data:t instanceof Uint8Array?t:new Uint8Array(t),cMapUrl:new URL("vendor/pdfjs/cmaps/",r).href,cMapPacked:!0,standardFontDataUrl:new URL("vendor/pdfjs/standard_fonts/",r).href}
 ).promise}
 catch{throw new Error("Kunde inte läsa PDF-filen.")}
-e&&e("Läser PDF…");
-let i=await async function(t){let e=Math.min(t.numPages,100),a=[];
-for(let n=1;
-n<=e;
-n+=1){let e=await(await t.getPage(n)).getTextContent();
-a.push(qa(Qa(e.items)))}
-return{text:a.filter(Boolean).join("\n"),trunkerad:t.numPages>e,antal:t.numPages}
+e&&e("Läser plocklista…",null);
+let i=await async function(t,e){let a=Math.min(t.numPages,100),n=[];
+for(let r=1;
+r<=a;
+r+=1){e&&e(null,Math.round(r/a*100));
+let i=await(await t.getPage(r)).getTextContent();
+n.push(qa(Qa(i.items)))}
+return{text:n.filter(Boolean).join("\n"),trunkerad:t.numPages>a,antal:t.numPages}
 }
-(a),o=et(i.text);
-if(!o.ok){e&&e("Ingen text i filen. Läser sidorna…");
+(a,e),o=et(i.text);
+if(!o.ok){e&&e("Läser plocklista…",null);
 let t=await async function(t,e){let a=Math.min(t.numPages,8),n=[];
 for(let r=1;
 r<=a;
-r+=1){e&&e(`Läser sida ${r} av ${a}…`);
+r+=1){e&&e(null,Math.round(r/a*100));
 let i=await t.getPage(r),o=i.getViewport({scale:1.6}
 ),s=document.createElement("canvas");
 s.width=Math.ceil(o.width),s.height=Math.ceil(o.height),await i.render({canvasContext:s.getContext("2d"),viewport:o}
@@ -3083,7 +3101,7 @@ return n.filter(Boolean).join("\n")}
 (a,e),n=et(t);
 (n.ok||n.rader.length)&&(o=n)}
 return i.trunkerad&&(o.varningar=o.varningar||[],o.varningar.push("Bara de första 100 sidorna lästes.")),!o.ok&&!(o.varningar||[]).length&&(o.varningar=["Inga ordernummer hittades i PDF-filen."]),o}
-(await t.arrayBuffer(),e):a.endsWith(".xlsx")||t.type&&t.type.includes("spreadsheet")?Y(function(t){let e;
+(await t.arrayBuffer(),e):a.endsWith(".xlsx")||t.type&&t.type.includes("spreadsheet")?(e&&e("Läser plocklista…",null),Y(function(t){let e;
 try{e=function(t,e){for(var a={}
 ,n=t.length-22;
 101010256!=_t(t,n);
@@ -3132,7 +3150,7 @@ r.push({nr:i,celler:c}
 )}
 return r.sort((t,e)=>t.nr-e.nr),r.map(t=>t.celler)}
 (zt(e[n]),r)}
-(new Uint8Array(await t.arrayBuffer()))):t.type&&t.type.startsWith("image/")||/\.(png|jpe?g|webp|gif)$/.test(a)?et(await async function(t){let e=await function(t){return new Promise((e,a)=>{let n=URL.createObjectURL(t),r=new Image;
+(new Uint8Array(await t.arrayBuffer())))):t.type&&t.type.startsWith("image/")||/\.(png|jpe?g|webp|gif)$/.test(a)?et(await async function(t){let e=await function(t){return new Promise((e,a)=>{let n=URL.createObjectURL(t),r=new Image;
 r.onload=()=>{let t=document.createElement("canvas");
 t.width=r.naturalWidth||r.width,t.height=r.naturalHeight||r.height,t.getContext("2d").drawImage(r,0,0),URL.revokeObjectURL(n),e(t)}
 ,r.onerror=()=>{URL.revokeObjectURL(n),a(new Error("Kunde inte läsa bilden."))}
@@ -3141,7 +3159,7 @@ t.width=r.naturalWidth||r.width,t.height=r.naturalHeight||r.height,t.getContext(
 (t);
 return(await Ua(e,"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-","6")).text||""}
 (t)):et(await t.text())}
-async function Xn(t,e){let a=Yt(),n=y(),r=(new Date).toISOString(),i=a.plockMeta&&a.plockMeta.plocklistenummer||"",o=("plocka"===e?ot:st)(a.lager,a.plock,{ordernr:t,operator:un.operator,nu:n,iso:r,plocklistenr:i}
+async function Xn(t,e){if(un.plockBusy)return;un.plockBusy=!0,mn();try{let a=Yt(),n=y(),r=(new Date).toISOString(),i=a.plockMeta&&a.plockMeta.plocklistenummer||"",o=("plocka"===e?ot:st)(a.lager,a.plock,{ordernr:t,operator:un.operator,nu:n,iso:r,plocklistenr:i}
 );
 if(!o.ok)return un.fel=o.message,void mn();
 a.plocklogg=a.plocklogg||[],a.plocklogg.push(o.logg),te(a),un.bekraftaOrder="",un.angraOrder="",un.plock=rt(a.plock,a.lager),sn&&(sn=Mn(a)),mn();
@@ -3151,6 +3169,7 @@ if(!a||!a.ok)throw new Error(a&&a.message||"Kunde inte spara.");
 Un(a),un.plock=rt(Yt().plock,Yt().lager),mn()}
 catch{on.lagg({typ:e,ordernr:t,operator:un.operator,nu:n,iso:r,plocklistenr:i}
 )}
+}finally{un.plockBusy=!1,An=!1,mn()}
 }
 function Zn(){return un.inventeringLage?!1!==un.invLjud:!1!==un.skannLjud}
 var Yn=0,tr=0;
@@ -3196,7 +3215,7 @@ if("start-inventering"===t)return"klar"===un.vy||"hela"===un.vy||"fackvy"===un.v
 if("inv-ljud"===t)return un.invLjud=!0,localStorage.setItem("fack-inv-ljud","1"),void mn();
 if("inv-tyst"===t)return un.invLjud=!1,localStorage.setItem("fack-inv-ljud","0"),void mn();
 if("avsluta-inventering"!==t){if("nav-klar"===t||"klar"===t)return ar(),clearTimeout(Hn),un.plockKlarNotis="",un.aktivOrdernr="",un.plockBockade={}
-,un.plockBekrafta=!1,un.vy="klar",un.listaSok=un.listaSok||"",void rr();
+,un.plockBekrafta=!1,un.vy="klar",un.listaSok=un.listaSok||"",zh(),void rr();
 if("plockorder-tillbaka"!==t){if("oppna-plockorder"===t){if(!Se())return un.vy="hem",mn(),void(window.PickrVisaLogin&&window.PickrVisaLogin("Logga in för att fortsätta."));
 let t=e.dataset.ordernr||"",a=(un.plock&&un.plock.ordrar||[]).find(e=>e.ordernr===t);
 if(!a||"klar"!==a.klass||a.plockad)return;
@@ -3240,8 +3259,8 @@ if(!Pe(un,e))return;
 if(t&&t.harVask&&!un.plockVaskBockad)return;
 return un.plockBekrafta=!0,void mn()}
 if("plockorder-nej"===t)return un.plockBekrafta=!1,void mn();
-if("plockorder-ja"!==t){if("nav-hela"===t)return ar(),un.vy="hela",void mn();
-if("nav-fack"===t)return ar(),un.vy="fackvy",void mn();
+if("plockorder-ja"!==t){if("nav-hela"===t)return ar(),un.vy="hela",zh(),void mn();
+if("nav-fack"===t)return ar(),un.vy="fackvy",zh(),void mn();
 if("lada-filter"===t)return un.ladaFilter=e.dataset.lada,void mn();
 if("mer"===t)return ar(),un.vy="mer",un.adminRensa="",void mn();
 if("klar-filter-vask"===t||"klar-filter-langd"===t||"klar-filter-klass"===t||"klar-sort"===t||"klar-filter-rensa"===t){const a=Object.assign({vask:!1,langder:[],klasser:[],sort:"fack"}
@@ -3258,18 +3277,14 @@ catch(t){}
 if("plock-vask"===t)return un.plockVaskBockad=!un.plockVaskBockad,un.plockBekrafta=!1,void mn();
 if("historik"===t){const t=xe();
 if(!t||"admin"!==t.roll)return;
-return ar(),un.vy="historik",un.historikData=null,mn(),void rn.anropa({action:"historikStats",q:un.historikQ||"",fran:un.historikFran||"",till:un.historikTill||""}
-).then(t=>{un.historikData=t&&t.ok?t:{historik:[],anvandare:[]}
-,"historik"===un.vy&&mn()}
-).catch(()=>{un.historikData={historik:[],anvandare:[]}
-,"historik"===un.vy&&mn()}
+return ar(),un.vy="historik",un.historikData=null,zh(),mn(),void rn.anropa({action:"historikStats",q:un.historikQ||"",fran:un.historikFran||"",till:un.historikTill||""}
+).then(t=>{un.historikData=t&&t.ok?t:{historik:[],anvandare:[]},un.skeletonVisa=!1,"historik"===un.vy&&mn()}
+).catch(()=>{un.historikData={historik:[],anvandare:[]},un.skeletonVisa=!1,"historik"===un.vy&&mn()}
 )}
 if("historik-sok"===t){const t=document.getElementById("historik-admin-q"),e=document.getElementById("historik-fran"),a=document.getElementById("historik-till");
-return un.historikQ=t?t.value:"",un.historikFran=e?e.value:"",un.historikTill=a?a.value:"",un.historikData=null,mn(),void rn.anropa({action:"historikStats",q:un.historikQ,fran:un.historikFran,till:un.historikTill}
-).then(t=>{un.historikData=t&&t.ok?t:{historik:[],anvandare:[]}
-,mn()}
-).catch(()=>{un.historikData={historik:[],anvandare:[]}
-,mn()}
+return un.historikQ=t?t.value:"",un.historikFran=e?e.value:"",un.historikTill=a?a.value:"",un.historikData=null,zh(),mn(),void rn.anropa({action:"historikStats",q:un.historikQ,fran:un.historikFran,till:un.historikTill}
+).then(t=>{un.historikData=t&&t.ok?t:{historik:[],anvandare:[]},un.skeletonVisa=!1,mn()}
+).catch(()=>{un.historikData={historik:[],anvandare:[]},un.skeletonVisa=!1,mn()}
 )}
 if("dead-rensa"===t){try{localStorage.removeItem("pickr-dead-letter-v27")}
 catch(t){}
@@ -3484,15 +3499,15 @@ e(),document.addEventListener("visibilitychange",()=>{"visible"===document.visib
 )();
 for(let t of["pointerdown","touchstart","keydown"])window.addEventListener(t,()=>Xa(),{passive:!0}
 );
-window.addEventListener("online",()=>{pe(),on.flush().then(()=>Gn(!0)),mn()}
+window.addEventListener("online",()=>{pe(),on.flush().then(()=>Gn(!0)),Yf?Kf():null,mn()}
 ),window.addEventListener("offline",()=>{un.synkLage="offline",mn()}
 ),window.setInterval(()=>{on.flush().then(t=>{t&&!1===t.ok&&fe(),Gn(!0)}
 )}
 ,3e4);
 let t=()=>{"inventering"===un.vy?nr():Va()}
 ;
-document.addEventListener("visibilitychange",()=>{document.hidden||"hidden"===document.visibilityState?t():"visible"===document.visibilityState&&Gn(!0)}
-),window.addEventListener("pagehide",t),window.addEventListener("resize",()=>{"inventering"===un.vy&&_a()}
+document.addEventListener("visibilitychange",()=>{document.hidden||"hidden"===document.visibilityState?(clearTimeout(Wf),t()):"visible"===document.visibilityState&&(Yf?Kf():Gn(!0))}
+),Qf(),window.addEventListener("pagehide",t),window.addEventListener("resize",()=>{"inventering"===un.vy&&_a()}
 ),window.addEventListener("focusout",()=>{"inventering"===un.vy&&setTimeout(_a,50)}
 ),window.visualViewport&&window.visualViewport.addEventListener("resize",()=>{"inventering"===un.vy&&_a()}
 ),document.getElementById("app").addEventListener("input",t=>{if("fack-sok"===t.target.id)return un.fackSok=t.target.value,clearTimeout(bn),void(bn=setTimeout(yn,70));
@@ -3512,19 +3527,27 @@ t.target.value="",t.preventDefault(),e&&Kn(e,"",null)}
 e.value="",a&&Kn(a,"",null),t.preventDefault()}
 else 1===t.key.length&&!t.metaKey&&!t.ctrlKey&&!t.altKey&&(document.getElementById("kil").value+=t.key)}
 ),document.getElementById("fil-plock").addEventListener("change",async t=>{let e=t.target.files&&t.target.files[0];
-if(t.target.value="",e){un.upptagen=!0,un.upptagenText="Läser filen…",un.fel="",mn();
-try{un.forhands=await Qn(e,t=>{un.upptagenText=t,mn()}
+if(t.target.value="",e){un.upptagen=!0,un.upptagenText="Läser plocklista…",un.importPct=null,un.fel="",mn();
+try{un.forhands=await Qn(e,(t,e)=>{null==e?(un.importPct=null,un.upptagenText=t||"Läser plocklista…"):(un.importPct=e,un.upptagenText="Läser plocklista "+Math.round(e)+"%"),mn()}
 ),un.vy="plock-forhands"}
 catch(t){un.fel=t.message,un.vy="plock-in"}
-un.upptagen=!1,mn()}
+un.upptagen=!1,un.importPct=null,mn()}
 }
 ),document.getElementById("fil-bild").addEventListener("change",async t=>{let e=t.target.files&&t.target.files[0];
-if(t.target.value="",e){un.upptagen=!0,un.upptagenText="Läser listan…",mn();
-try{un.forhands=await Qn(e),un.vy="plock-forhands"}
+if(t.target.value="",e){un.upptagen=!0,un.upptagenText="Läser plocklista…",un.importPct=null,mn();
+try{un.forhands=await Qn(e,(t,e)=>{null==e?(un.importPct=null,un.upptagenText=t||"Läser plocklista…"):(un.importPct=e,un.upptagenText="Läser plocklista "+Math.round(e)+"%"),mn()}
+),un.vy="plock-forhands"}
 catch(t){un.fel=t.message,un.vy="plock-in"}
-un.upptagen=!1,mn()}
+un.upptagen=!1,un.importPct=null,mn()}
 }
-),window.PickrEfterLogin=function(){un.vy="hem",un.inventeringLage=!1,un.menyOppen=!1,mn(),Gn(!0)}
+),window.PickrTestImport=function(t){t=t||{};if(t.done)return un.upptagen=!1,un.importPct=null,un.upptagenText="",t.ok?(un.fel="",un.forhands=un.forhands||{ok:!0,rader:[],ofullstandiga:0,varningar:[],meta:{}},un.vy="plock-forhands"):(un.fel=t.message||"Kunde inte läsa listan.",un.vy="plock-in"),void mn();un.upptagen=!0,un.importPct=null==t.pct?null:t.pct,un.upptagenText=t.text||(null==t.pct?"Läser plocklista…":"Läser plocklista "+Math.round(t.pct)+"%"),un.fel="",mn()};
+(function(){let t=window.PickrEfterSvar;window.PickrEfterSvar=function(e,a){t&&t(e,a),e&&e.ok&&("rev"!==a&&null!=e.rev&&(jf=Number(e.rev)||jf),Zf(a)&&Gn(!0))}})();
+window.PickrForceSynk=function(){return rn.anropa({action:"synk"})};
+window.PickrForceRev=function(){return Kf()};
+window.PickrForceGn=function(t){return Gn(!0===t||void 0===t||t)};
+window.PickrRevState=function(){return{rev:jf,fel:qf,busy:Xf,stod:Yf,intervall:$f()}};
+window.PickrSetHttpBusy=function(t){window.__pickrHttpSticky=!!t,hf=t?Math.max(1,hf||0):0,uf(),mn()};
+window.PickrEfterLogin=function(){un.vy="hem",un.inventeringLage=!1,un.menyOppen=!1,mn(),Gn(!0),Yf&&Qf()}
 ,document.addEventListener("pointerdown",t=>{"inventering"!==un.vy||!t||t.target&&t.target.closest&&t.target.closest("button, input, a, .docka, .botten, .zoom-pill, .manuell-sheet, .meny-sheet")||async function(t){let e=Ea();
 if(!e||!Pa)return;
 let a=document.getElementById("video");

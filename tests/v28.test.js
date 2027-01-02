@@ -187,9 +187,9 @@ async function assertNoOverlaps(page, assert, label, { expectHint = false, expec
   const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
 
-  assert(html.includes('?v=29') && sw.includes('fack-skal-v29'), 'cache bump till v29');
+  assert(html.includes('?v=30') && sw.includes('fack-skal-v30'), 'cache bump till v29');
   assert(!sw.includes('fack-skal-v28') && !sw.includes('?v=28') && !sw.includes('fack-skal-v27') && !sw.includes('?v=27'), 'inga kvarvarande äldre skal i sw');
-  assert(/Pickr v29/.test(app), 'Inställningar visar Pickr v29');
+  assert(/Pickr v30/.test(app), 'Inställningar visar Pickr v30');
   assert(!/Lechner/i.test(app) && !/Lechner/i.test(html) && !/Lechner/i.test(css), 'källkod utan synlig Lechner-text');
   assert(/\.skann-hint\{[^}]*top:calc\(58px/.test(css.replace(/\s+/g, '')), 'hint-pill ligger i toppen');
   assert(!/\.skann-hint\{[^}]*bottom:calc\(248px/.test(css.replace(/\s+/g, '')), 'hint-pill har lämnat zoom-bandet');
@@ -246,7 +246,7 @@ async function assertNoOverlaps(page, assert, label, { expectHint = false, expec
     await page.waitForSelector('#app-version');
     const installText = await page.locator('section.skarm').innerText();
     assert(!/Lechner/i.test(installText), 'Inställningar-UI innehåller inte Lechner');
-    assert(/Pickr v29/.test(installText), 'Inställningar visar v29');
+    assert(/Pickr v30/.test(installText), 'Inställningar visar v30');
     await page.click('[data-akt="hem"]');
     await page.waitForSelector('#hem-skarm');
   });

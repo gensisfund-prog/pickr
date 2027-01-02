@@ -75,8 +75,8 @@ async function kilSkanna(page, kod) {
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert(html.includes('?v=29') && !html.includes('tesseract.min.js'), 'v28 laddar inte Tesseract vid start');
-  assert(sw.includes('fack-skal-v29') && sw.includes('zxing_reader.wasm'), 'service worker cachar ZXing för offline');
+  assert(html.includes('?v=30') && !html.includes('tesseract.min.js'), 'v28 laddar inte Tesseract vid start');
+  assert(sw.includes('fack-skal-v30') && sw.includes('zxing_reader.wasm'), 'service worker cachar ZXing för offline');
   assert(!/backdrop-filter\s*:/.test(fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8')), 'ingen backdrop-filter');
 
   {

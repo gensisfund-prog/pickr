@@ -96,9 +96,9 @@ async function openMerRensa(page, akt) {
   const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'app.css'), 'utf8');
 
-  assert(html.includes('?v=29') && sw.includes('fack-skal-v29'), 'cache bump till v29');
-  assert(!sw.includes('fack-skal-v28') && !sw.includes('?v=28'), 'inga kvarvarande v28 i sw');
-  assert(/Pickr v29/.test(app), 'Inställningar visar Pickr v29');
+  assert(html.includes('?v=30') && sw.includes('fack-skal-v30'), 'cache bump till v30');
+  assert(!sw.includes('fack-skal-v29') && !sw.includes('?v=29'), 'inga kvarvarande v29 i sw');
+  assert(/Pickr v30/.test(app), 'Inställningar visar Pickr v30');
   assert(/rensa-sheet|rensa-dim/.test(css) && /rensa-sheet|rensa-dim/.test(app), 'rensa bottom sheet finns i källkod');
   assert(/--larm|#b42318/.test(css), 'design B danger-färg finns');
 
