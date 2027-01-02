@@ -56,8 +56,9 @@ async function skrivKod(page, kod) {
 }
 
 async function triggaSynk(page) {
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
+  await page.evaluate(async () => {
+    if (typeof window.PickrForceGn === 'function') await window.PickrForceGn(true);
+    else document.dispatchEvent(new Event('visibilitychange'));
   });
 }
 

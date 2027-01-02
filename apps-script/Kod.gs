@@ -14,7 +14,8 @@ const KOLUMNER_PLOCK_FORE = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'vask', '
 const KOLUMNER_PLOCK_GAMLA = ['rad', 'id', 'ordernr', 'pos', 'serienr', 'tid'];
 const KOLUMNER_LOGG = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack', 'start_iso', 'sekunder', 'skivor'];
 const KOLUMNER_LOGG_V26 = ['tid', 'plocklistenr', 'ordernr', 'handelse', 'operator', 'fack'];
-const PICKR_BACKEND = 27;
+const PICKR_BACKEND = 30;
+const PICKR_REV_KEY = 'PICKR_REV';
 const BATCH_TAK = 25;
 const KOLUMNER_MAPP = ['serienr', 'id', 'ordernr', 'pos', 'tid'];
 const KOLUMNER_ANVANDARE = ['id', 'namn', 'roll', 'typ', 'status', 'salt', 'kod_hash', 'kod_lookup', 'skapad', 'uppdaterad'];
@@ -1096,12 +1097,63 @@ function inventeringSammanfattning(lager, plock, skannade, fackAntal) {
   };
 }
 
+function lasRev() {
+  try {
+    var cached = CacheService.getScriptCache().get(PICKR_REV_KEY);
+    if (cached != null && cached !== '') {
+      var n = Number(cached);
+      if (isFinite(n) && n >= 0) return Math.floor(n);
+    }
+  } catch (errCache) {}
+  var props = PropertiesService.getScriptProperties();
+  var raw = props.getProperty(PICKR_REV_KEY);
+  var rev = Math.max(0, Math.floor(Number(raw) || 0));
+  try { CacheService.getScriptCache().put(PICKR_REV_KEY, String(rev), 21600); } catch (errPut) {}
+  return rev;
+}
+
+function bumpRev() {
+  var props = PropertiesService.getScriptProperties();
+  var rev = Math.max(0, Math.floor(Number(props.getProperty(PICKR_REV_KEY) || '0') || 0)) + 1;
+  props.setProperty(PICKR_REV_KEY, String(rev));
+  try { CacheService.getScriptCache().put(PICKR_REV_KEY, String(rev), 21600); } catch (errPut) {}
+  return rev;
+}
+
+function arSkrivAction(action) {
+  return action === 'laggIn'
+    || action === 'laggInBatch'
+    || action === 'taUt'
+    || action === 'sparaPlocklista'
+    || action === 'sparaMappning'
+    || action === 'flaggaSaknas'
+    || action === 'plockaOrder'
+    || action === 'angraPlock'
+    || action === 'angraScan'
+    || action === 'sparaInventering'
+    || action === 'rensaSenasteTimmen'
+    || action === 'rensaPlocklista'
+    || action === 'angraRensaPlocklista'
+    || action === 'rensaFack';
+}
+
+function medEventuellRev(action, resultat) {
+  if (!resultat || !resultat.ok) return resultat;
+  if (arSkrivAction(action)) {
+    resultat.rev = bumpRev();
+  } else if (action === 'synk' || action === 'startInventering' || action === 'plockstatus' || action === 'rev') {
+    if (resultat.rev == null) resultat.rev = lasRev();
+  }
+  return resultat;
+}
+
 function doGet(e) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     try {
-      return svar(hanteraBegaran(lasData(e), 'GET'));
+      var dataGet = lasData(e);
+      return svar(medEventuellRev(dataGet && dataGet.action, hanteraBegaran(dataGet, 'GET')));
     } finally {
       lock.releaseLock();
     }
@@ -1115,7 +1167,8 @@ function doPost(e) {
   try {
     lock.waitLock(15000);
     try {
-      return svar(hanteraBegaran(lasData(e), 'POST'));
+      var dataPost = lasData(e);
+      return svar(medEventuellRev(dataPost && dataPost.action, hanteraBegaran(dataPost, 'POST')));
     } finally {
       lock.releaseLock();
     }
@@ -1244,6 +1297,7 @@ function hanteraBegaran(data, metod) {
 function hantera(data) {
   var action = String((data && data.action) || '');
   if (!action || action === 'ping') return ping();
+  if (action === 'rev') return { ok: true, rev: lasRev() };
   if (action === 'laggIn') return goraLaggIn(data);
   if (action === 'taUt') return goraTaUt(data);
   if (action === 'sok') return goraSok(data);
